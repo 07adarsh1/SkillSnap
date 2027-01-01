@@ -348,11 +348,11 @@ const JobMatcher = ({ userId }) => {
                                                 </div>
                                             </div>
                                             <Badge variant={getMatchColor(job.match_score)} className="font-mono font-bold text-xs shrink-0">
-                                                {job.match_score == null ? (job.experience?.label ?? 'Unscored') : job.match_score + '% match'}
+                                                {job.match_score == null ? (job.match_note ? 'Unscored' : job.experience?.label ?? 'Unscored') : job.match_score + '% match'}
                                             </Badge>
                                         </div>
 
-                                        {job.experience && job.match_score != null && (
+                                        {job.experience && (job.match_score != null || job.match_note) && (
                                             <p className="mb-2 text-xs font-semibold text-slate-700">{job.experience.label}</p>
                                         )}
                                         <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 mb-2.5">
@@ -443,6 +443,7 @@ const JobMatcher = ({ userId }) => {
                                 <div className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
                                     <strong>{selectedJob.experience?.label ?? 'Unscored'}</strong>
                                     <p>{selectedJob.experience?.reason ?? 'Select a resume to compare this job.'}</p>
+                                    {selectedJob.match_note && <p className="mt-1 text-xs">{selectedJob.match_note}</p>}
                                     {selectedJob.experience && <p className="mt-1 text-xs">Includes dated internships. Check role-specific requirements separately.</p>}
                                 </div>
                                 {/* Score & Compensation Highlights */}

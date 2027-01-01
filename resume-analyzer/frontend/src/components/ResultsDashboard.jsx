@@ -12,8 +12,9 @@ import ExplainableAI from './dashboard/ExplainableAI';
 import VersionControl from './dashboard/VersionControl';
 import QualityCheck from './dashboard/QualityCheck';
 
-const ResultsDashboard = ({ data: initialData, resumeId, jobDescription: initialJobDescription }) => {
+const ResultsDashboard = ({ data: initialData, resumeId, jobDescription: initialJobDescription, onAnalysisSaved }) => {
     const [data, setData] = useState(initialData);
+    const [appliedJd, setAppliedJd] = useState(initialJobDescription || '');
     const [currentJd, setCurrentJd] = useState(initialJobDescription || '');
     const [isReanalyzing, setIsReanalyzing] = useState(false);
     const [showJdBox, setShowJdBox] = useState(false);
@@ -28,7 +29,9 @@ const ResultsDashboard = ({ data: initialData, resumeId, jobDescription: initial
     // Synchronize if initial props change
     React.useEffect(() => {
         setData(initialData);
-    }, [initialData]);
+        setCurrentJd(initialJobDescription || '');
+        setAppliedJd(initialJobDescription || '');
+    }, [initialData, initialJobDescription, resumeId]);
 
     if (!data) return null;
 
@@ -46,16 +49,20 @@ const ResultsDashboard = ({ data: initialData, resumeId, jobDescription: initial
     const safeResumeSkills = Array.isArray(resume_skills) ? resume_skills : [];
     const safeMatchedSkills = Array.isArray(matched_skills) ? matched_skills : [];
     const safeMissingSkills = Array.isArray(missing_skills) ? missing_skills : [];
-    const hasJobDescription = Boolean(String(currentJd || '').trim());
+    // Older targeted scans can have an experience assessment but no stored JD.
+    const missingTarget = !appliedJd.trim() && Boolean(data.experience);
+    const hasJobDescription = Boolean(appliedJd.trim()) || missingTarget;
     const displaySkills = hasJobDescription ? safeMatchedSkills : safeResumeSkills;
 
-    const handleReanalyzeWithJd = async (e) => {
-        e?.preventDefault?.();
+    const handleReanalyzeWithJd = async (target) => {
         if (!resumeId) return;
 
         setIsReanalyzing(true);
         try {
-            const updatedResult = await analyzeResume(resumeId, currentJd.trim());
+            const updatedResult = await analyzeResume(resumeId, target);
+            setAppliedJd(target);
+            setCurrentJd(target);
+            onAnalysisSaved?.(updatedResult, target);
             setData(updatedResult);
         } catch (err) {
             console.error('Failed to re-analyze resume with JD:', err);
@@ -148,10 +155,12 @@ const ResultsDashboard = ({ data: initialData, resumeId, jobDescription: initial
                         </div>
                         <div>
                             <h3 className="font-bold text-slate-900 text-base">
-                                {hasJobDescription ? 'Target Job Matching Active' : 'General ATS Audit Mode'}
+                                {missingTarget ? 'Saved Targeted Analysis' : hasJobDescription ? 'Target Job Matching Active' : 'General ATS Audit Mode'}
                             </h3>
                             <p className="text-xs text-slate-600 mt-0.5">
-                                {hasJobDescription
+                                {missingTarget
+                                    ? 'The original job description was not saved. Paste it again to rerun this comparison.'
+                                    : hasJobDescription
                                     ? `Semantic relevance & cosine distance calculated against your job requirements.`
                                     : `Currently evaluating baseline ATS structure. Paste a Job Description to calculate vector embeddings & keyword fit.`}
                             </p>
@@ -187,10 +196,7 @@ const ResultsDashboard = ({ data: initialData, resumeId, jobDescription: initial
                                 {hasJobDescription && (
                                     <button
                                         type="button"
-                                        onClick={() => {
-                                            setCurrentJd('');
-                                            handleReanalyzeWithJd();
-                                        }}
+                                        onClick={() => handleReanalyzeWithJd('')}
                                         disabled={isReanalyzing}
                                         className="px-4 py-2 bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-600 rounded-xl text-xs font-medium transition-all"
                                     >
@@ -199,7 +205,7 @@ const ResultsDashboard = ({ data: initialData, resumeId, jobDescription: initial
                                 )}
                                 <button
                                     type="button"
-                                    onClick={handleReanalyzeWithJd}
+                                    onClick={() => handleReanalyzeWithJd(currentJd.trim())}
                                     disabled={isReanalyzing || !currentJd.trim()}
                                     className="px-5 py-2.5 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white font-bold rounded-xl text-xs flex items-center gap-2 shadow-md shadow-indigo-500/20 disabled:opacity-50 transition-all cursor-pointer"
                                 >
@@ -513,7 +519,7 @@ const ResultsDashboard = ({ data: initialData, resumeId, jobDescription: initial
             {showOptimizer && resumeId && (
                 <ResumeOptimizer
                     resumeId={resumeId}
-                    jobDescription={currentJd}
+                    jobDescription={appliedJd}
                     onClose={() => setShowOptimizer(false)}
                 />
             )}
@@ -521,7 +527,7 @@ const ResultsDashboard = ({ data: initialData, resumeId, jobDescription: initial
             {showInterviewPrep && resumeId && (
                 <InterviewPrep
                     resumeId={resumeId}
-                    jobDescription={currentJd}
+                    jobDescription={appliedJd}
                     onClose={() => setShowInterviewPrep(false)}
                 />
             )}
@@ -530,7 +536,7 @@ const ResultsDashboard = ({ data: initialData, resumeId, jobDescription: initial
                 <ExplainableAI
                     resumeId={resumeId}
                     currentScore={safeScore}
-                    jobDescription={currentJd}
+                    jobDescription={appliedJd}
                     onClose={() => setShowExplainer(false)}
                 />
             )}

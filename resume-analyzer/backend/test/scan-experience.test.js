@@ -38,5 +38,20 @@ test('guest and saved scans use the same experience rule, independent of AI feed
   assert.deepEqual(report.experience, preview.experience);
   assert.equal(report.experience_match, 'Below minimum');
   assert.equal(report.ats_score, preview.score);
+  const savedResume = async () => {
+    const list = await (await fetch(url + '/resumes/anonymous')).json();
+    return list.find(item => item.id === resume_id);
+  };
+  const saved = await savedResume();
+  assert.equal(saved.job_description, job);
+  assert.equal(saved.analysis_result.id, report.id);
+  const reanalyze = job_description => post('/analyze-resume',
+    JSON.stringify({resume_id, job_description}), {'Content-Type':'application/json'});
+  await reanalyze('  5 years required  ');
+  assert.equal((await savedResume()).job_description, '5 years required');
+  await reanalyze('');
+  const cleared = await savedResume();
+  assert.equal(cleared.job_description, '');
+  assert.equal(cleared.analysis_result.experience, null);
   assert.equal((await fetch(url + '/jobs?resumeId=sample')).status, 401);
 });
