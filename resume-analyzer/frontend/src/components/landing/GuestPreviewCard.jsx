@@ -61,7 +61,7 @@ const GuestPreviewCard = ({ previewData, onUnlock, onResetScan, isRestoring }) =
             {previewData.experience && (
                 <div className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
                     <strong>{previewData.experience.label}</strong> · {previewData.experience.reason}
-                    <p className="mt-1 text-xs">Experience is evaluated separately from your ATS score.</p>
+                    <p className="mt-1 text-xs">{previewData.experience.scoring_note ?? 'Experience duration was not scored.'}</p>
                 </div>
             )}
             {/* Metrics Row */}
@@ -142,7 +142,7 @@ const GuestPreviewCard = ({ previewData, onUnlock, onResetScan, isRestoring }) =
                     </div>
                     <div className="flex items-center gap-2">
                         <CheckCircle2 className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                        <span>6-Factor Rubric Breakdown</span>
+                        <span>Detailed Score Breakdown</span>
                     </div>
                     <div className="flex items-center gap-2">
                         <CheckCircle2 className="w-3.5 h-3.5 text-indigo-600 shrink-0" />

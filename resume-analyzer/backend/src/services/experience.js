@@ -58,11 +58,16 @@ export function requirements(description) {
       const after = line.slice(match.index + match[0].length);
       const prefix = before.slice(-55).split(/,|\band\b/i).pop();
       const suffix = after.slice(0, 85).split(/,|\band\b/i)[0];
+      // A commitment, contract or benefit period is not prior employment.
+      if (/\b(?:commit(?:ment)?|available|availability|contract|probation|vesting|notice period|internship duration)\b/i.test(prefix)
+          && !/experience/i.test(suffix)) continue;
+      if (/^\s*(?:of\s+)?(?:contract|commitment|availability|probation|notice|training|leave|warranty|vesting)\b/i.test(after)) continue;
+      if (/\b(?:not required|not mandatory|optional|not necessary)\b/i.test(suffix)) continue;
       if (/(?:up to|at most|last|over the|past)\s*$/i.test(prefix)) continue;
       if (!/experience|minimum|require|must have|preferred|nice to have/i.test(prefix + ' ' + suffix)
           && !/^\s+(?:building|working|developing|in |with )/i.test(after)) continue;
       if (/in lieu of|or equivalent|or (?:a )?(?:master|bachelor|phd|\d+\+? years)|excluding internships|non-internship/i.test(line)) ambiguous = true;
-      const soft = /preferred|nice[- ]to[- ]have|a plus|desirable|bonus/i.test(prefix + ' ' + suffix)
+      const soft = /preferred|nice[- ]to[- ]have|a plus|desirable|bonus|optional/i.test(prefix + ' ' + suffix)
         || (optional && !/required|must have|minimum/i.test(prefix + ' ' + suffix));
       if (soft) preferred = Math.max(preferred, toMonths(match));
       else minimum = Math.max(minimum, toMonths(match));
@@ -87,6 +92,26 @@ export function assessExperience(months, description) {
   if (minimum - months <= 12 && months * 3 >= minimum * 2)
     return result('stretch', 'Stretch match', reason + ' Close to the requested duration.');
   return result('below', 'Below minimum', reason);
+}
+
+// Only a clear minimum and a usable estimate can move points out of skills.
+export function experienceRubric(text, description) {
+  const targeted = Boolean(description.trim());
+  const assessment = targeted ? assessExperience(resumeExperience(text), description) : null;
+  const weighted = assessment && ['eligible', 'stretch', 'below'].includes(assessment.status);
+  const entryRole = /\b(?:entry[- ]level|freshers?|new grad(?:uate)?s?|intern(?:ship)?s?|no (?:prior |work |professional )?experience (?:is )?(?:needed|required|necessary))\b/i;
+  const earlyCareer = targeted
+    ? assessment.status === 'open' && entryRole.test(description)
+    : /\b(?:fresher|recent graduate|new grad(?:uate)?|final[- ]year student|no (?:prior |professional |work )?experience)\b/i.test(text);
+  const duration = weighted
+    ? { score: Number((15 * Math.min(1, assessment.months / assessment.minimum)).toFixed(1)), max: 15 }
+    : null;
+  const note = duration
+    ? 'Experience duration contributes ' + duration.score + ' of 15 points. Credit stops at the listed minimum.'
+    : earlyCareer
+      ? 'Work history is optional for this scan. Projects can demonstrate your skills.'
+      : 'Experience duration does not affect this score.';
+  return { experience: assessment && { ...assessment, scoring_note: note }, duration, earlyCareer };
 }
 
 // Keep uncertain and stretch matches visible. Skill alignment breaks ties within a group.

@@ -60,3 +60,59 @@ test('partial scans retain the targeted rubric and deductions stop at zero', asy
   assert.equal(result.score_breakdown.strictness_deductions.score, 4);
   assert.equal(result.ats_score, 0);
 });
+
+test('contextual counts match plain counts without leaking across headings', async () => {
+  const count = text => engine.scoreImpactSignals(text).metricCount;
+  assert.equal(count('Led a hackathon project for 50+ demo users'), 1);
+  assert.equal(count('1,200 monthly active users and 40 new enterprise clients'), 2);
+  assert.equal(count('2024\nProjects\n6 years of experience supporting users'), 0);
+  const scan = phrase => engine.analyzeResumeVsJob('Skills\nPython, Java, React\nProjects\nBuilt software for 50+ ' + phrase);
+  assert.deepEqual((await scan('demo users')).score_breakdown, (await scan('users')).score_breakdown);
+});
+
+test('duration scales to the minimum and stops there', async t => {
+  t.mock.method(embeddingService, 'generateEmbedding', async () => [1, 0]);
+  const scores = [];
+  for (const [duration, expected] of [['6 months',2.5], ['2 years',10], ['3 years',15], ['6 years',15]]) {
+    const result = await engine.analyzeResumeVsJob('Summary\n' + duration + ' of experience\nSkills\nReact\nEducation\nProjects\n- Built 3 features\n- Improved latency by 12%\n- Led 4 engineers', 'React required. Minimum 3 years of experience.');
+    reconcile(result);
+    assert.equal(result.score_breakdown.experience_duration.score, expected);
+    assert.equal(result.score_breakdown.skills_alignment.max, 30);
+    scores.push(result.ats_score);
+  }
+  assert.equal(scores[3] - scores[0], 12.5);
+  assert.equal(scores[2], scores[3]);
+});
+
+test('unclear dates, alternatives and optional experience do not change weights', async t => {
+  t.mock.method(embeddingService, 'generateEmbedding', async () => [1, 0]);
+  for (const [resume, target] of [
+    ['Experience\n2020 - 2022', '3 years of experience required'],
+    ['6 months of experience', '3 years preferred'],
+    ['6 months of experience', '3 years of experience or equivalent education'],
+    ['6 months of experience', '3 years of experience not required'],
+    ['6 months of experience', 'Must be available for a minimum of 12 months.'],
+    ['6 months of experience', 'Minimum 12 months contract.'],
+    ['6 months of experience', ''],
+  ]) {
+    const result = await engine.analyzeResumeVsJob(resume, target);
+    reconcile(result);
+    assert.equal(result.score_breakdown.experience_duration, undefined);
+    assert.equal(result.score_breakdown.skills_alignment.max, 45);
+  }
+});
+
+test('early career scans allow projects in place of work history', async t => {
+  t.mock.method(embeddingService, 'generateEmbedding', async () => [1, 0]);
+  const resume = 'Summary\nRecent graduate\nSkills\nReact\nEducation\nProjects\nBuilt an app for 50+ demo users';
+  for (const job of ['', 'React internship', 'Entry-level React developer, 1 year preferred']) {
+    const result = await engine.analyzeResumeVsJob(resume, job);
+    reconcile(result);
+    const sections = result.score_breakdown.section_coverage;
+    assert.equal(sections.score, sections.max);
+    assert.equal(sections.work_history_optional, true);
+    assert.ok(!result.cap_reasons.some(r => r.includes('experience')));
+  }
+  const required = await engine.analyzeResumeVsJob(resume, 'Entry-level React developer. 1 year of experience required.');
+  assert.ok(required.cap_reasons.some(r => r.includes('experience')));
+});
