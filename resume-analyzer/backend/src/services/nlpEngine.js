@@ -1,3 +1,4 @@
+import { assessExperience, resumeExperience } from './experience.js';
 import { COMMON_SKILLS } from '../utils/skillsDb.js';
 import { embeddingService } from './embeddings.js';
 
@@ -250,6 +251,7 @@ export class NLPService {
   }
 
   async analyzeResumeVsJob(resumeText = '', jobDesc = '') {
+    const experience = jobDesc.trim() ? assessExperience(resumeExperience(resumeText), jobDesc) : null;
     const resumeSkills = this.extractSkills(resumeText);
     const jobSkills = this.extractSkills(jobDesc);
 
@@ -316,8 +318,6 @@ export class NLPService {
       total: { score: finalScore, max: 100.0 },
     };
 
-    const expMatch = finalScore >= 85 ? 'Strong' : finalScore >= 65 ? 'Moderate' : 'Weak';
-
     const suggestions = [];
     if (missingSkills.length > 0) {
       suggestions.push(`Consider acquiring: ${missingSkills.slice(0, 3).join(', ')}`);
@@ -349,7 +349,8 @@ export class NLPService {
       resume_skills: resumeSkills,
       matched_skills: matchedSkills,
       missing_skills: missingSkills,
-      experience_match: expMatch,
+      experience_match: experience?.label ?? 'No target job',
+      experience,
       ai_suggestions: suggestions.slice(0, 6),
       score_breakdown: scoreBreakdown,
     };

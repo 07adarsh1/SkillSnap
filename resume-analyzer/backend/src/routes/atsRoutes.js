@@ -116,7 +116,8 @@ router.post('/guest-scan', upload.single('file'), async (req, res) => {
       resume_skills: nlpResult.resume_skills,
       matched_skills: nlpResult.matched_skills,
       missing_skills: nlpResult.missing_skills,
-      experience_match: groqResult.experience_match || nlpResult.experience_match,
+      experience_match: nlpResult.experience_match,
+      experience: nlpResult.experience,
       ai_suggestions: suggestions,
       strengths,
       score_breakdown: nlpResult.score_breakdown,
@@ -170,6 +171,7 @@ router.post('/guest-scan', upload.single('file'), async (req, res) => {
       scanId,
       preview: {
         score: analysisPayload.ats_score,
+        experience: analysisPayload.experience,
         keywordMatch,
         issues: issues.slice(0, 3),
       },

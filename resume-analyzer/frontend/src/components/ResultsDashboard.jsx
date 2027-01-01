@@ -133,6 +133,12 @@ const ResultsDashboard = ({ data: initialData, resumeId, jobDescription: initial
 
     return (
         <div className="space-y-6">
+            {data.experience && (
+                <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700">
+                    <strong>{data.experience.label}</strong> · {data.experience.reason}
+                    <p className="mt-1 text-xs">ATS scores measure resume alignment separately from experience.</p>
+                </div>
+            )}
             {/* Target Job Description Matcher Banner */}
             <div className="bg-gradient-to-r from-indigo-50/70 via-sky-50/60 to-white border border-indigo-100 rounded-3xl p-6 shadow-sm">
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">

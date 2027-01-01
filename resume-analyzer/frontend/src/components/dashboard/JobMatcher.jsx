@@ -11,7 +11,6 @@ import {
     ExternalLink,
     Search,
     RefreshCw,
-    Sparkles,
     FileText,
     Calendar,
     Globe,
@@ -77,9 +76,13 @@ const JobMatcher = ({ userId }) => {
         loadResumes();
     }, [userId]);
 
+    const [loadError, setLoadError] = useState(false);
+    const latestRequest = useRef(0);
     // Fetch Jobs from backend API
     const fetchJobs = useCallback(async () => {
+        const request = ++latestRequest.current;
         setLoading(true);
+        setLoadError(false);
         try {
             const data = await getRealJobs({
                 search: searchQuery,
@@ -87,22 +90,25 @@ const JobMatcher = ({ userId }) => {
                 resumeId: selectedResumeId,
             });
             const fetchedList = Array.isArray(data?.jobs) ? data.jobs : [];
+            if (request !== latestRequest.current) return;
             setJobs(fetchedList);
-            if (fetchedList.length > 0 && !selectedJob) {
-                setSelectedJob(fetchedList[0]);
-            }
-        } catch (err) {
-            console.error('Failed to load real jobs:', err);
+            setSelectedJob(previous => fetchedList.find(job => job.id === previous?.id) ?? fetchedList[0] ?? null);
+        } catch {
+            if (request !== latestRequest.current) return;
+            setLoadError(true);
+            setJobs([]);
+            setSelectedJob(null);
         } finally {
-            setLoading(false);
+            if (request === latestRequest.current) setLoading(false);
         }
-    }, [searchQuery, selectedCategory, selectedResumeId, selectedJob]);
+    }, [searchQuery, selectedCategory, selectedResumeId]);
 
     useEffect(() => {
+        setSelectedJob(null);
         const timer = setTimeout(() => {
             fetchJobs();
         }, 300);
-        return () => clearTimeout(timer);
+        return () => { clearTimeout(timer); latestRequest.current += 1; };
     }, [fetchJobs]);
 
     const handleSync = async () => {
@@ -145,7 +151,7 @@ const JobMatcher = ({ userId }) => {
                             </span>
                         </div>
                         <p className="text-xs text-slate-500 mt-0.5">
-                            Real verified remote jobs scored against your resume via vector semantic matching.
+                            Jobs are grouped by experience fit, then ranked by skill and title overlap.
                         </p>
                     </div>
 
@@ -284,7 +290,7 @@ const JobMatcher = ({ userId }) => {
                         <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
                             {jobs.length} Opportunities Found
                         </span>
-                        <span className="text-[11px] text-indigo-600 font-medium">Ranked by ATS Match</span>
+                        <span className="text-[11px] text-indigo-600 font-medium">Experience & skills</span>
                     </div>
 
                     <div className="flex-1 overflow-y-auto space-y-3 pr-1 custom-scrollbar">
@@ -292,6 +298,10 @@ const JobMatcher = ({ userId }) => {
                             [1, 2, 3, 4].map((i) => (
                                 <Card key={i} className="h-32 bg-white border border-slate-200 rounded-3xl animate-pulse" />
                             ))
+                        ) : loadError ? (
+                            <button type="button" onClick={fetchJobs} className="p-4 text-sm text-indigo-700">
+                                Couldn’t load job matches. Try again
+                            </button>
                         ) : jobs.length === 0 ? (
                             <div className="p-12 text-center bg-white rounded-3xl border border-slate-200/80 space-y-2">
                                 <Briefcase className="w-10 h-10 text-slate-300 mx-auto" />
@@ -338,10 +348,13 @@ const JobMatcher = ({ userId }) => {
                                                 </div>
                                             </div>
                                             <Badge variant={getMatchColor(job.match_score)} className="font-mono font-bold text-xs shrink-0">
-                                                {job.match_score}% Match
+                                                {job.match_score == null ? (job.experience?.label ?? 'Unscored') : job.match_score + '% match'}
                                             </Badge>
                                         </div>
 
+                                        {job.experience && job.match_score != null && (
+                                            <p className="mb-2 text-xs font-semibold text-slate-700">{job.experience.label}</p>
+                                        )}
                                         <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 mb-2.5">
                                             <span className="flex items-center gap-1">
                                                 <MapPin className="w-3 h-3 text-slate-400" /> {job.candidate_required_location}
@@ -427,14 +440,19 @@ const JobMatcher = ({ userId }) => {
                                     </button>
                                 </div>
 
+                                <div className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
+                                    <strong>{selectedJob.experience?.label ?? 'Unscored'}</strong>
+                                    <p>{selectedJob.experience?.reason ?? 'Select a resume to compare this job.'}</p>
+                                    {selectedJob.experience && <p className="mt-1 text-xs">Includes dated internships. Check role-specific requirements separately.</p>}
+                                </div>
                                 {/* Score & Compensation Highlights */}
                                 <div className="grid grid-cols-2 gap-3">
                                     <div className="p-3 rounded-2xl bg-indigo-50 border border-indigo-100 text-center">
                                         <span className="block text-2xl font-black text-indigo-700 font-mono">
-                                            {selectedJob.match_score}%
+                                            {selectedJob.match_score == null ? '—' : selectedJob.match_score + '%'}
                                         </span>
                                         <span className="text-[10px] text-indigo-600 uppercase font-bold tracking-wider">
-                                            ATS Semantic Match
+                                            Skills & title match
                                         </span>
                                     </div>
                                     <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/70 text-center">
@@ -451,6 +469,7 @@ const JobMatcher = ({ userId }) => {
                             {/* Scrollable Body */}
                             <div className="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar">
                                 {/* Skills Alignment Grid */}
+                                {selectedJob.match_score != null && (
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     <div className="p-4 bg-emerald-50/50 border border-emerald-100 rounded-2xl space-y-2">
                                         <h3 className="flex items-center gap-1.5 text-xs font-bold text-emerald-800 uppercase tracking-wider">
@@ -480,24 +499,14 @@ const JobMatcher = ({ userId }) => {
                                             ))}
                                             {(selectedJob.skills_missing || []).length === 0 && (
                                                 <span className="text-xs text-emerald-700 font-semibold">
-                                                    Complete skillset coverage!
+                                                    No missing job tags detected.
                                                 </span>
                                             )}
                                         </div>
                                     </div>
                                 </div>
 
-                                {/* AI Recommendation Box */}
-                                <div className="p-4 rounded-2xl bg-indigo-50/60 border border-indigo-100 space-y-1.5">
-                                    <h4 className="text-xs font-bold text-indigo-950 flex items-center gap-1.5">
-                                        <Sparkles className="w-3.5 h-3.5 text-indigo-600" /> AI Application Advice
-                                    </h4>
-                                    <p className="text-xs text-slate-700 leading-relaxed">
-                                        You hold strong alignment with this <strong>{selectedJob.title}</strong> vacancy at{' '}
-                                        <strong>{selectedJob.company_name}</strong>. Highlight your proven metrics with{' '}
-                                        {selectedJob.skills_matched?.slice(0, 2).join(' and ') || 'core tools'} in your resume bullet points before submitting.
-                                    </p>
-                                </div>
+                                )}
 
                                 {/* Full Job Description */}
                                 <div>
@@ -519,7 +528,7 @@ const JobMatcher = ({ userId }) => {
                         <div className="hidden lg:flex flex-1 items-center justify-center bg-white rounded-3xl border border-slate-200/80 shadow-sm">
                             <div className="text-center text-slate-400 p-6 space-y-2">
                                 <Briefcase className="w-10 h-10 mx-auto opacity-40 text-indigo-600" />
-                                <p className="text-sm font-semibold text-slate-700">Select an opportunity to view AI match breakdown</p>
+                                <p className="text-sm font-semibold text-slate-700">Select an opportunity to view the match breakdown</p>
                                 <p className="text-xs text-slate-400">Examine skill gaps, salary insights, and apply directly.</p>
                             </div>
                         </div>

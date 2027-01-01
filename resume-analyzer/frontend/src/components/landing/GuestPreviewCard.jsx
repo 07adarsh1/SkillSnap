@@ -55,6 +55,12 @@ const GuestPreviewCard = ({ previewData, onUnlock, onResetScan, isRestoring }) =
                 </div>
             </div>
 
+            {previewData.experience && (
+                <div className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
+                    <strong>{previewData.experience.label}</strong> · {previewData.experience.reason}
+                    <p className="mt-1 text-xs">Experience is evaluated separately from your ATS score.</p>
+                </div>
+            )}
             {/* Metrics Row */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2">
