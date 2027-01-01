@@ -1,3 +1,4 @@
+import { tailorResume } from './tailorResume.js';
 import { Groq } from 'groq-sdk';
 import { config } from '../config/index.js';
 
@@ -21,7 +22,7 @@ export class AIService {
       }
       return JSON.parse(responseText);
     } catch (err) {
-      console.error('JSON Parse Error:', err.message, '\nRaw Response:', responseText);
+      console.warn('AI response was not valid JSON.');
       throw new Error(`Failed to parse JSON from AI model response: ${err.message}`);
     }
   }
@@ -262,42 +263,7 @@ Return ONLY the JSON object.`;
   }
 
   async optimizeResume(resumeText, jobDescription, companyName = '') {
-    const companyContext = companyName ? ` at ${companyName}` : '';
-
-    const prompt = `You are an expert resume writer and ATS optimization specialist.
-Rewrite the following resume to perfectly match the job description${companyContext}.
-
-CRITICAL RULES:
-1. Preserve ALL factual information (dates, companies, education)
-2. Enhance language to match job requirements
-3. Add relevant ATS keywords from the job description
-4. Improve action verbs and quantifiable achievements
-5. Maintain professional tone
-
-Original Resume:
-${resumeText}
-
-Job Description:
-${jobDescription}
-
-Provide optimization in STRICT JSON format:
-{
-    "optimized_summary": "<rewritten professional summary>",
-    "optimized_skills": ["<skill 1>", "<skill 2>"],
-    "optimized_experience": [
-        {
-            "original": "<original bullet point>",
-            "optimized": "<improved bullet point>",
-            "reason": "<why this change improves ATS score>"
-        }
-    ],
-    "ats_improvement_score": <number 0-100 representing expected improvement>,
-    "changes_explanation": "<summary of key optimizations made>"
-}
-
-Return ONLY the JSON object.`;
-
-    return await this.generateJson(prompt);
+    return tailorResume(resumeText, jobDescription, companyName, prompt => this.generateJson(prompt));
   }
 
   async generateInterviewQuestions(resumeText, jobDescription, missingSkills = []) {

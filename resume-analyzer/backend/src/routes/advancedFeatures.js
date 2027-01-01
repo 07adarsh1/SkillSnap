@@ -1,3 +1,4 @@
+import { requireAuth } from '../middleware/auth.js';
 import express from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { aiService } from '../services/aiService.js';
@@ -6,7 +7,7 @@ import { getDatabase } from '../db/firebase.js';
 const router = express.Router();
 
 // POST /api/optimize-resume
-router.post('/optimize-resume', async (req, res) => {
+router.post('/optimize-resume', requireAuth, async (req, res) => {
   try {
     const { resume_id, job_description, company_name = '' } = req.body;
     if (!resume_id || !job_description) {
@@ -14,7 +15,7 @@ router.post('/optimize-resume', async (req, res) => {
     }
 
     const db = getDatabase();
-    const resume = await db.collection('resumes').findOne({ id: resume_id });
+    const resume = await db.collection('resumes').findOne({ id: resume_id, user_id: req.user.uid });
     if (!resume) {
       return res.status(404).json({ detail: 'Resume not found' });
     }
@@ -25,6 +26,12 @@ router.post('/optimize-resume', async (req, res) => {
       company_name
     );
 
+    if (!optimizationResult.source_verified || !optimizationResult.resume_text?.trim()) {
+      return res.status(422).json({ detail: 'No verified resume content available.' });
+    }
+
+    if (!optimizationResult.reordered) return res.json(optimizationResult);
+
     const versionNumber = (resume.version || 1) + 1;
     const optimizedResumeId = uuidv4();
 
@@ -32,8 +39,11 @@ router.post('/optimize-resume', async (req, res) => {
       id: optimizedResumeId,
       user_id: resume.user_id,
       filename: `${resume.filename}_optimized_v${versionNumber}`,
-      content_text: resume.content_text,
-      optimized_content: optimizationResult,
+      content_text: optimizationResult.resume_text,
+      optimized_content: {
+        source_verified: true,
+        highlighted_lines: optimizationResult.highlighted_lines,
+      },
       uploaded_at: new Date().toISOString(),
       version: versionNumber,
       parent_resume_id: resume_id,
@@ -53,12 +63,12 @@ router.post('/optimize-resume', async (req, res) => {
     });
   } catch (err) {
     console.error('Optimization Error:', err);
-    return res.status(500).json({ detail: `Failed to optimize resume: ${err.message}` });
+    return res.status(500).json({ detail: 'Failed to optimize resume' });
   }
 });
 
 // POST /api/interview-questions
-router.post('/interview-questions', async (req, res) => {
+router.post('/interview-questions', requireAuth, async (req, res) => {
   try {
     const { resume_id, job_description } = req.body;
     if (!resume_id || !job_description) {
@@ -66,7 +76,7 @@ router.post('/interview-questions', async (req, res) => {
     }
 
     const db = getDatabase();
-    const resume = await db.collection('resumes').findOne({ id: resume_id });
+    const resume = await db.collection('resumes').findOne({ id: resume_id, user_id: req.user.uid });
     if (!resume) {
       return res.status(404).json({ detail: 'Resume not found' });
     }
@@ -80,7 +90,7 @@ router.post('/interview-questions', async (req, res) => {
     );
 
     await db.collection('resumes').updateOne(
-      { id: resume_id },
+      { id: resume_id, user_id: req.user.uid },
       {
         $set: {
           interview_prep: questions,
@@ -92,12 +102,12 @@ router.post('/interview-questions', async (req, res) => {
     return res.json(questions);
   } catch (err) {
     console.error('Interview Questions Error:', err);
-    return res.status(500).json({ detail: `Failed to generate questions: ${err.message}` });
+    return res.status(500).json({ detail: 'Failed to generate questions' });
   }
 });
 
 // POST /api/explain-score
-router.post('/explain-score', async (req, res) => {
+router.post('/explain-score', requireAuth, async (req, res) => {
   try {
     const { resume_id, job_description } = req.body;
     if (!resume_id) {
@@ -105,7 +115,7 @@ router.post('/explain-score', async (req, res) => {
     }
 
     const db = getDatabase();
-    const resume = await db.collection('resumes').findOne({ id: resume_id });
+    const resume = await db.collection('resumes').findOne({ id: resume_id, user_id: req.user.uid });
     if (!resume) {
       return res.status(404).json({ detail: 'Resume not found' });
     }
@@ -124,7 +134,7 @@ router.post('/explain-score', async (req, res) => {
     );
 
     await db.collection('resumes').updateOne(
-      { id: resume_id },
+      { id: resume_id, user_id: req.user.uid },
       {
         $set: {
           score_explanation: explanation,
@@ -136,22 +146,23 @@ router.post('/explain-score', async (req, res) => {
     return res.json(explanation);
   } catch (err) {
     console.error('Explain Score Error:', err);
-    return res.status(500).json({ detail: `Failed to explain score: ${err.message}` });
+    return res.status(500).json({ detail: 'Failed to explain score' });
   }
 });
 
 // GET /api/resume-versions/:resumeId
-router.get('/resume-versions/:resumeId', async (req, res) => {
+router.get('/resume-versions/:resumeId', requireAuth, async (req, res) => {
   try {
     const { resumeId } = req.params;
     const db = getDatabase();
 
-    const original = await db.collection('resumes').findOne({ id: resumeId });
+    const original = await db.collection('resumes').findOne({ id: resumeId, user_id: req.user.uid });
     if (!original) {
       return res.status(404).json({ detail: 'Resume not found' });
     }
 
     const cursor = db.collection('resumes').find({
+      user_id: req.user.uid,
       $or: [{ id: resumeId }, { parent_resume_id: resumeId }],
     });
 
@@ -174,12 +185,12 @@ router.get('/resume-versions/:resumeId', async (req, res) => {
     });
   } catch (err) {
     console.error('Version History Error:', err);
-    return res.status(500).json({ detail: `Failed to get versions: ${err.message}` });
+    return res.status(500).json({ detail: 'Failed to get versions' });
   }
 });
 
 // POST /api/compare-versions
-router.post('/compare-versions', async (req, res) => {
+router.post('/compare-versions', requireAuth, async (req, res) => {
   try {
     const { resume_id, version1, version2 } = req.body;
     if (!resume_id) {
@@ -187,7 +198,10 @@ router.post('/compare-versions', async (req, res) => {
     }
 
     const db = getDatabase();
+    const parent = await db.collection('resumes').findOne({ id: resume_id, user_id: req.user.uid });
+    if (!parent) return res.status(404).json({ detail: 'Resume not found' });
     const cursor = db.collection('resumes').find({
+      user_id: req.user.uid,
       $or: [{ id: resume_id }, { parent_resume_id: resume_id }],
     });
 
@@ -217,7 +231,7 @@ router.post('/compare-versions', async (req, res) => {
     });
   } catch (err) {
     console.error('Version Comparison Error:', err);
-    return res.status(500).json({ detail: `Failed to compare versions: ${err.message}` });
+    return res.status(500).json({ detail: 'Failed to compare versions' });
   }
 });
 
@@ -230,7 +244,7 @@ const handleQualityCheck = async (req, res) => {
     }
 
     const db = getDatabase();
-    const resume = await db.collection('resumes').findOne({ id: resume_id });
+    const resume = await db.collection('resumes').findOne({ id: resume_id, user_id: req.user.uid });
     if (!resume) {
       return res.status(404).json({ detail: 'Resume not found' });
     }
@@ -238,7 +252,7 @@ const handleQualityCheck = async (req, res) => {
     const qualityReport = await aiService.checkResumeQuality(resume.content_text);
 
     await db.collection('resumes').updateOne(
-      { id: resume_id },
+      { id: resume_id, user_id: req.user.uid },
       {
         $set: {
           quality_check: qualityReport,
@@ -250,11 +264,11 @@ const handleQualityCheck = async (req, res) => {
     return res.json(qualityReport);
   } catch (err) {
     console.error('Quality Check Error:', err);
-    return res.status(500).json({ detail: `Failed to check quality: ${err.message}` });
+    return res.status(500).json({ detail: 'Failed to check quality' });
   }
 };
 
-router.post('/resume-quality-check', handleQualityCheck);
-router.post('/quality-check', handleQualityCheck);
+router.post('/resume-quality-check', requireAuth, handleQualityCheck);
+router.post('/quality-check', requireAuth, handleQualityCheck);
 
 export default router;

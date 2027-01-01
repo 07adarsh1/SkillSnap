@@ -1,3 +1,4 @@
+import { requireAuth } from '../middleware/auth.js';
 import express from 'express';
 import { aiService } from '../services/aiService.js';
 import { getDatabase } from '../db/firebase.js';
@@ -5,7 +6,7 @@ import { getDatabase } from '../db/firebase.js';
 const router = express.Router();
 
 // POST /api/ats-heatmap
-router.post('/ats-heatmap', async (req, res) => {
+router.post('/ats-heatmap', requireAuth, async (req, res) => {
   try {
     const { resume_id } = req.body;
     if (!resume_id) {
@@ -13,7 +14,7 @@ router.post('/ats-heatmap', async (req, res) => {
     }
 
     const db = getDatabase();
-    const resume = await db.collection('resumes').findOne({ id: resume_id });
+    const resume = await db.collection('resumes').findOne({ id: resume_id, user_id: req.user.uid });
     if (!resume) {
       return res.status(404).json({ detail: 'Resume not found' });
     }
@@ -21,19 +22,19 @@ router.post('/ats-heatmap', async (req, res) => {
     const heatmapData = await aiService.analyzeAtsHeatmap(resume.content_text);
 
     await db.collection('resumes').updateOne(
-      { id: resume_id },
+      { id: resume_id, user_id: req.user.uid },
       { $set: { ats_heatmap: heatmapData } }
     );
 
     return res.json(heatmapData);
   } catch (err) {
     console.error('ATS Heatmap Error:', err);
-    return res.status(500).json({ detail: `Failed to generate ATS heatmap: ${err.message}` });
+    return res.status(500).json({ detail: 'Failed to generate ATS heatmap' });
   }
 });
 
 // POST /api/job-match
-router.post('/job-match', async (req, res) => {
+router.post('/job-match', requireAuth, async (req, res) => {
   try {
     const { resume_id, job_description } = req.body;
     if (!resume_id || !job_description) {
@@ -41,7 +42,7 @@ router.post('/job-match', async (req, res) => {
     }
 
     const db = getDatabase();
-    const resume = await db.collection('resumes').findOne({ id: resume_id });
+    const resume = await db.collection('resumes').findOne({ id: resume_id, user_id: req.user.uid });
     if (!resume) {
       return res.status(404).json({ detail: 'Resume not found' });
     }
@@ -49,19 +50,19 @@ router.post('/job-match', async (req, res) => {
     const matchData = await aiService.matchJob(resume.content_text, job_description);
 
     await db.collection('resumes').updateOne(
-      { id: resume_id },
+      { id: resume_id, user_id: req.user.uid },
       { $set: { last_job_match: matchData } }
     );
 
     return res.json(matchData);
   } catch (err) {
     console.error('Job Match Error:', err);
-    return res.status(500).json({ detail: `Failed to match job: ${err.message}` });
+    return res.status(500).json({ detail: 'Failed to match job' });
   }
 });
 
 // POST /api/simulate-improvement
-router.post('/simulate-improvement', async (req, res) => {
+router.post('/simulate-improvement', requireAuth, async (req, res) => {
   try {
     const { resume_id, added_item, item_type = 'skill', job_description = '' } = req.body;
     if (!resume_id || !added_item) {
@@ -69,7 +70,7 @@ router.post('/simulate-improvement', async (req, res) => {
     }
 
     const db = getDatabase();
-    const resume = await db.collection('resumes').findOne({ id: resume_id });
+    const resume = await db.collection('resumes').findOne({ id: resume_id, user_id: req.user.uid });
     if (!resume) {
       return res.status(404).json({ detail: 'Resume not found' });
     }
@@ -84,12 +85,12 @@ router.post('/simulate-improvement', async (req, res) => {
     return res.json(simulationData);
   } catch (err) {
     console.error('Simulate Improvement Error:', err);
-    return res.status(500).json({ detail: `Failed to simulate improvement: ${err.message}` });
+    return res.status(500).json({ detail: 'Failed to simulate improvement' });
   }
 });
 
 // POST /api/career-path
-router.post('/career-path', async (req, res) => {
+router.post('/career-path', requireAuth, async (req, res) => {
   try {
     const { current_role, target_role, current_skills = [] } = req.body;
     if (!current_role || !target_role) {
@@ -105,7 +106,7 @@ router.post('/career-path', async (req, res) => {
     return res.json(careerPathData);
   } catch (err) {
     console.error('Career Path Error:', err);
-    return res.status(500).json({ detail: `Failed to generate career path: ${err.message}` });
+    return res.status(500).json({ detail: 'Failed to generate career path' });
   }
 });
 

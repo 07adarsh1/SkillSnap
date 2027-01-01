@@ -1,3 +1,4 @@
+import { requireAuth } from '../middleware/auth.js';
 import express from 'express';
 import multer from 'multer';
 import { v4 as uuidv4 } from 'uuid';
@@ -70,13 +71,13 @@ function buildFallbackStrengths(result, resumeSkills, jobDescription) {
 }
 
 // POST /api/upload-resume
-router.post('/upload-resume', upload.single('file'), async (req, res) => {
+router.post('/upload-resume', requireAuth, upload.single('file'), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ detail: 'No file uploaded' });
     }
 
-    const userId = req.body.user_id || 'anonymous';
+    const userId = req.user.uid;
     const textContent = await parseResume(req.file);
 
     if (!textContent || !textContent.trim()) {
@@ -104,12 +105,12 @@ router.post('/upload-resume', upload.single('file'), async (req, res) => {
     });
   } catch (err) {
     console.error('Upload Error:', err);
-    return res.status(500).json({ detail: `Failed to process resume: ${err.message}` });
+    return res.status(500).json({ detail: 'Failed to process resume' });
   }
 });
 
 // POST /api/analyze-resume
-router.post('/analyze-resume', async (req, res) => {
+router.post('/analyze-resume', requireAuth, async (req, res) => {
   try {
     const { resume_id, job_description: target = '' } = req.body;
     if (typeof target !== 'string') {
@@ -122,7 +123,7 @@ router.post('/analyze-resume', async (req, res) => {
     }
 
     const db = getDatabase();
-    const resume = await db.collection('resumes').findOne({ id: resume_id });
+    const resume = await db.collection('resumes').findOne({ id: resume_id, user_id: req.user.uid });
 
     if (!resume) {
       return res.status(404).json({ detail: 'Resume not found' });
@@ -153,6 +154,7 @@ router.post('/analyze-resume', async (req, res) => {
     const analysisPayload = {
       id: uuidv4(),
       resume_id,
+      user_id: req.user.uid,
       ats_score: nlpResult.ats_score,
       semantic_similarity: nlpResult.semantic_similarity,
       resume_skills: nlpResult.resume_skills,
@@ -176,7 +178,7 @@ router.post('/analyze-resume', async (req, res) => {
     // Save analysis record and update resume
     await db.collection('analyses').insertOne(analysisPayload);
     await db.collection('resumes').updateOne(
-      { id: resume_id },
+      { id: resume_id, user_id: req.user.uid },
       {
         $set: {
           job_description,
@@ -191,14 +193,17 @@ router.post('/analyze-resume', async (req, res) => {
     return res.json(analysisPayload);
   } catch (err) {
     console.error('Analysis Error:', err);
-    return res.status(500).json({ detail: `Failed to analyze resume: ${err.message}` });
+    return res.status(500).json({ detail: 'Failed to analyze resume' });
   }
 });
 
 // GET /api/resumes/:userId
-router.get('/resumes/:userId', async (req, res) => {
+router.get('/resumes/:userId', requireAuth, async (req, res) => {
   try {
-    const { userId } = req.params;
+    const userId = req.user.uid;
+    if (req.params.userId !== userId) {
+      return res.status(403).json({ detail: 'Access denied.' });
+    }
     const db = getDatabase();
 
     const cursor = db.collection('resumes').find({ user_id: userId });
@@ -212,27 +217,27 @@ router.get('/resumes/:userId', async (req, res) => {
     return res.json(formatted);
   } catch (err) {
     console.error('History Fetch Error:', err);
-    return res.status(500).json({ detail: `Failed to fetch history: ${err.message}` });
+    return res.status(500).json({ detail: 'Failed to fetch history' });
   }
 });
 
 // DELETE /api/resumes/:resumeId
-router.delete('/resumes/:resumeId', async (req, res) => {
+router.delete('/resumes/:resumeId', requireAuth, async (req, res) => {
   try {
     const { resumeId } = req.params;
     const db = getDatabase();
 
-    const result = await db.collection('resumes').deleteOne({ id: resumeId });
-    await db.collection('analyses').deleteOne({ resume_id: resumeId });
+    const result = await db.collection('resumes').deleteOne({ id: resumeId, user_id: req.user.uid });
 
     if (result.deletedCount === 0) {
       return res.status(404).json({ detail: 'Resume not found' });
     }
 
+    await db.collection('analyses').deleteOne({ resume_id: resumeId });
     return res.json({ message: 'Resume deleted successfully' });
   } catch (err) {
     console.error('Delete Error:', err);
-    return res.status(500).json({ detail: `Failed to delete resume: ${err.message}` });
+    return res.status(500).json({ detail: 'Failed to delete resume' });
   }
 });
 

@@ -48,12 +48,9 @@ export const getScanReport = async (scanId) => {
     return response.data;
 };
 
-export const uploadResume = async (file, userId) => {
+export const uploadResume = async (file) => {
     const formData = new FormData();
     formData.append('file', file);
-    if (userId) {
-        formData.append('user_id', userId);
-    }
     const response = await api.post('/upload-resume', formData, {
         headers: {
             'Content-Type': 'multipart/form-data',
@@ -121,26 +118,8 @@ export const generateCareerPath = async (currentRole, targetRole, currentSkills 
 
 // Feature 1: Resume Optimization
 export const optimizeResume = async (resumeId, jobDescription, companyName = '') => {
-    // Demo Mode Mock
-    if (resumeId && typeof resumeId === 'string' && resumeId.startsWith('demo-')) {
-        return new Promise(resolve => setTimeout(() => resolve({
-            optimized_summary: "Passionate Senior Full Stack Engineer with 5+ years of experience building scalable web applications. Expert in Python, React, and Cloud Architecture (AWS). Proven track record of leading teams and delivering high-impact projects.",
-            optimized_skills: ["Python", "React", "AWS Lambda", "Docker", "Kubernetes", "FastAPI", "System Design"],
-            optimized_experience: [
-                {
-                    original: "Worked as Lead Developer at TechCorp.",
-                    optimized: "Architected a microservices-based platform serving 100k+ users as Lead Developer, reducing latency by 40%.",
-                    reason: "Quantified impact and used stronger action verbs."
-                },
-                {
-                    original: "Helped migrate old system to AWS.",
-                    optimized: "Spearheaded the migration of legacy monolith to AWS, cutting infrastructure costs by 30% and improving uptime.",
-                    reason: "Added specific technologies and outcomes."
-                }
-            ],
-            ats_improvement_score: 15,
-            changes_explanation: "Added strong action verbs, quantified achievements, and included key keywords from the job description (AWS, Microservices)."
-        }), 1500));
+    if (typeof resumeId === 'string' && resumeId.startsWith('demo-')) {
+        return { demo: true };
     }
 
     const response = await api.post('/optimize-resume', {
@@ -350,4 +329,3 @@ export const syncJobs = async () => {
     const response = await api.post('/jobs/sync');
     return response.data;
 };
-
