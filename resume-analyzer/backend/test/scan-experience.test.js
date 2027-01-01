@@ -58,6 +58,10 @@ test('guest and saved scans use the same experience rule, independent of AI feed
   assert.deepEqual(report.experience, preview.experience);
   assert.equal(report.experience_match, 'Below minimum');
   assert.equal(report.ats_score, preview.score);
+  assert.deepEqual(report.score_breakdown.experience_duration, {score: 2.5, max: 15});
+  assert.match(preview.experience.scoring_note, /2.5 of 15/);
+  const weightedExplanation = await post('/explain-score', JSON.stringify({resume_id}), {'Content-Type':'application/json'});
+  assert.ok(weightedExplanation.reasoning.includes(preview.experience.scoring_note));
   const savedResume = async () => {
     const list = await (await fetch(url + '/resumes/owner', { headers: owner })).json();
     return list.find(item => item.id === resume_id);

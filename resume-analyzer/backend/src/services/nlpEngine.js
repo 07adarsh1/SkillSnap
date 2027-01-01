@@ -1,6 +1,17 @@
-import { assessExperience, resumeExperience } from './experience.js';
+import { experienceRubric } from './experience.js';
 import { COMMON_SKILLS } from '../utils/skillsDb.js';
 import { embeddingService } from './embeddings.js';
+
+// Match a bounded set of modifiers so "50+ demo users" counts, but a date
+// followed by unrelated prose or the next section heading does not.
+const modifier = 'demo|beta|active|daily|weekly|monthly|unique|registered|paying|new|concurrent|enterprise|production|successful|team|api|end[- ]to[- ]end|real[- ]world|test|pilot|mobile|web|app|live|internal|external|returning';
+const unit = 'users|clients|customers|projects|features|engineers|members|downloads|stars|requests|tps|ms|fps|sales|revenue|transactions|participants|students|sessions|installs|visitors';
+const number = String.raw`\d+(?:,\d{3})*(?:\.\d+)?`;
+const impactMetric = new RegExp([
+  String.raw`[$€£₹]\s*${number}[kmb]?\b`,
+  String.raw`\b${number}\s*%(?!\w)`,
+  String.raw`\b${number}\+?[ \t]*(?:(?:${modifier})[ \t]+){0,3}(?:${unit})\b`,
+].join('|'), 'gi');
 
 export class NLPService {
   constructor() {
@@ -30,7 +41,7 @@ export class NLPService {
     }))].sort();
   }
 
-  scoreSections(resumeText = '') {
+  scoreSections(resumeText = '', earlyCareer = false) {
     const text = resumeText.toLowerCase();
     const found = [];
     const missing = [];
@@ -43,6 +54,7 @@ export class NLPService {
       projects: ['projects', 'personal projects', 'academic projects', 'key projects', 'portfolio', 'work samples'],
     };
 
+    if (earlyCareer) delete sectionAliases.experience;
     for (const [sectionKey, aliases] of Object.entries(sectionAliases)) {
       const pattern = new RegExp(`\\b(${aliases.map((a) => a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b`, 'i');
       if (pattern.test(text)) {
@@ -61,8 +73,7 @@ export class NLPService {
     const tokens = this.tokenize(text);
 
     // Bare numbers, dates and tenure do not demonstrate measurable outcomes.
-    const metricRegex = /(?:[$€£₹]\s*\d[\d,]*(?:\.\d+)?[kmb]?\b|\b\d[\d,]*(?:\.\d+)?(?:\s*%(?!\w)|\+?\s*(?:users|clients|customers|projects|features|engineers|members|downloads|stars|requests|tps|ms|fps|sales|revenue)\b))/gi;
-    const metricCount = (text.match(metricRegex) || []).length;
+    const metricCount = (text.match(impactMetric) || []).length;
 
     let verbCount = 0;
     for (const token of tokens) {
@@ -150,7 +161,7 @@ export class NLPService {
   }
 
   async analyzeResumeVsJob(resumeText = '', jobDesc = '') {
-    const experience = jobDesc.trim() ? assessExperience(resumeExperience(resumeText), jobDesc) : null;
+    const { experience, duration, earlyCareer } = experienceRubric(resumeText, jobDesc);
     const resumeSkills = this.extractSkills(resumeText);
     const jobSkills = this.extractSkills(jobDesc);
 
@@ -176,17 +187,11 @@ export class NLPService {
     }
 
     // ATS Rubric calculation
-    let skillCoverage = 0.0;
-    let skillsComponent = 0.0;
-    if (jobSkills.length > 0) {
-      skillCoverage = matchedSkills.length / jobSkills.length;
-      skillsComponent = skillCoverage * 45;
-    } else {
-      skillCoverage = 0.0;
-      skillsComponent = (Math.min(resumeSkills.length, 18) / 18) * 45;
-    }
+    const skillCoverage = jobSkills.length ? matchedSkills.length / jobSkills.length : 0;
+    const skillsMax = 45 - (duration?.max ?? 0);
+    const skillRatio = jobSkills.length ? skillCoverage : Math.min(resumeSkills.length, 18) / 18;
 
-    const { sectionScore, missingSections } = this.scoreSections(resumeText);
+    const { sectionScore, missingSections } = this.scoreSections(resumeText, earlyCareer);
     const { impactScore, metricCount, verbCount } = this.scoreImpactSignals(resumeText);
     const { formattingScore, formattingSuggestions, bulletCount } = this.scoreFormatting(resumeText);
     const { penalty: stuffingPenalty, stuffedKeywords } = this.keywordStuffingPenalty(resumeText, jobSkills);
@@ -200,12 +205,14 @@ export class NLPService {
     const round = value => Number(value.toFixed(1));
     const component = (value, max) => ({ score: round(Math.min(max, Math.max(0, value))), max });
     const scoreBreakdown = {
-      skills_alignment: component(skillsComponent, 45),
+      skills_alignment: component(skillRatio * skillsMax, skillsMax),
+      ...(duration ? { experience_duration: duration } : {}),
       ...(targeted ? { semantic_relevance: component(semanticSimilarity * 15, 15) } : {}),
       section_coverage: component(targeted ? sectionScore : sectionScore * 1.25, targeted ? 20 : 25),
       impact_evidence: component(targeted ? impactScore : impactScore * 2, targeted ? 10 : 20),
       formatting_quality: component(formattingScore, 10),
     };
+    if (earlyCareer) scoreBreakdown.section_coverage.work_history_optional = true;
     // Sum displayed values so the report reconciles to one decimal place.
     const earned = round(Object.values(scoreBreakdown).reduce((sum, row) => sum + row.score, 0));
     const requested = items.reduce((sum, item) => sum + item.points, 0);

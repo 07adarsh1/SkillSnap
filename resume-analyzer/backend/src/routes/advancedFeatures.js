@@ -146,7 +146,8 @@ router.post('/explain-score', requireAuth, async (req, res) => {
           mode === 'general' ? 'General scan. Semantic relevance requires a job description.' : 'Targeted scan.',
         analysis.semantic_unavailable ? 'Semantic matching was unavailable for this scan.' : '',
         ...(Array.isArray(analysis.cap_reasons) ? analysis.cap_reasons : []),
-        'Experience is assessed separately.',
+        analysis.experience?.scoring_note ?? (analysis.score_breakdown.section_coverage?.work_history_optional
+          ? 'Work history is optional for this scan.' : 'Experience duration was not scored.'),
       ].filter(Boolean).join(' '),
       positive_factors,
       negative_factors,

@@ -96,8 +96,9 @@ const ResultsDashboard = ({ data: initialData, resumeId, jobDescription: initial
 
     const breakdownLabels = {
         skills_alignment: safeMatchedSkills.length + safeMissingSkills.length ? 'Skills Alignment' : 'Recognized Resume Skills',
+        experience_duration: 'Experience Duration',
         semantic_relevance: 'Semantic Relevance (Cosine Similarity)',
-        section_coverage: 'Section Coverage',
+        section_coverage: score_breakdown?.section_coverage?.work_history_optional ? 'Section Coverage (work history optional)' : 'Section Coverage',
         impact_evidence: 'Impact Evidence & Action Verbs',
         formatting_quality: 'Formatting & Layout Quality',
         strictness_deductions: 'Strictness Deductions (Penalties)',
@@ -145,7 +146,7 @@ const ResultsDashboard = ({ data: initialData, resumeId, jobDescription: initial
             {data.experience && (
                 <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700">
                     <strong>{data.experience.label}</strong> · {data.experience.reason}
-                    <p className="mt-1 text-xs">ATS scores measure resume alignment separately from experience.</p>
+                    <p className="mt-1 text-xs">{data.experience.scoring_note ?? 'Experience duration was not scored.'}</p>
                 </div>
             )}
             {/* Target Job Description Matcher Banner */}
