@@ -138,7 +138,7 @@ const InterviewPrep = ({ resumeId, onClose, jobDescription: initialTarget }) => 
                             </div>
                         </div>
                         <button
-                            onClick={onClose}
+                            aria-label="Close interview prep" onClick={onClose}
                             className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-all cursor-pointer"
                         >
                             <X className="w-4 h-4" />
@@ -194,7 +194,7 @@ const InterviewPrep = ({ resumeId, onClose, jobDescription: initialTarget }) => 
                             )}
 
                             {/* Tabs */}
-                            <div className="flex gap-2 p-1.5 bg-slate-100 rounded-2xl border border-slate-200/60">
+                            <div className="flex flex-wrap gap-2 p-1.5 bg-slate-100 rounded-2xl border border-slate-200/60">
                                 {tabs.map((tab) => {
                                     const Icon = tab.icon;
                                     const isActive = activeTab === tab.id;

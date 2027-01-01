@@ -48,7 +48,11 @@ test('guest and saved scans use the same experience rule, independent of AI feed
   const general = new FormData();
   general.append('file', form.get('file'));
   assert.equal((await post('/ats/guest-scan', general)).preview.keywordMatch, null);
-  const {resume_id} = await post('/upload-resume', form);
+  const {resume_id, uploaded_at} = await post('/upload-resume', form);
+  const pending = await getDatabase().collection('resumes').findOne({ id: resume_id, user_id: 'owner' });
+  assert.equal(pending.job_description, job);
+  assert.ok(Number.isFinite(Date.parse(uploaded_at)));
+  assert.equal(pending.uploaded_at, uploaded_at);
   const report = await post('/analyze-resume', JSON.stringify({resume_id, job_description: job}),
     {'Content-Type':'application/json'});
   assert.deepEqual(report.experience, preview.experience);

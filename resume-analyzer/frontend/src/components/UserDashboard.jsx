@@ -5,59 +5,49 @@ import ResumeManager from './dashboard/ResumeManager';
 import JobMatcher from './dashboard/JobMatcher';
 import Analytics from './dashboard/Analytics';
 import CareerPathGenerator from './dashboard/CareerPathGenerator';
-import ResumeOptimizer from './dashboard/ResumeOptimizer';
-import VersionControl from './dashboard/VersionControl';
 import HistoryView from './dashboard/HistoryView';
 
-const UserDashboard = ({ user, onClose, initialScanResult }) => {
-    const [activeTab, setActiveTab] = useState(() => initialScanResult ? 'resumes' : 'overview');
+export default function UserDashboard({ user, onClose, initialScanResult }) {
+    const [page, setPage] = useState(() => initialScanResult
+        ? { tab: 'resumes', report: initialScanResult }
+        : { tab: 'overview' });
 
-    const renderContent = () => {
-        switch (activeTab) {
-            case 'overview':
-                return (
-                    <Overview
-                        userId={user?.id}
-                        onUploadClick={() => setActiveTab('resumes')}
-                        onViewHistory={() => setActiveTab('history')}
-                    />
-                );
+    function navigate(tab, options = {}) {
+        setPage({ tab, ...options });
+        window.scrollTo(0, 0);
+    }
+
+    function openResume(row) {
+        navigate('resumes', row.analysis_result
+            ? { report: row, origin: page.tab }
+            : { pendingId: row.id });
+    }
+
+    function renderContent() {
+        const userId = user?.id;
+        switch (page.tab) {
             case 'resumes':
-                return <ResumeManager userId={user?.id} initialScanResult={initialScanResult} />;
+                return <ResumeManager key={page.report?.id ?? page.report?.resume_id ?? page.pendingId ?? 'list'}
+                    userId={userId} initialScanResult={page.report} startUpload={page.upload}
+                    pendingId={page.pendingId} origin={page.origin} onReturn={() => navigate(page.origin)} />;
             case 'jobs':
-                return <JobMatcher userId={user?.id} />;
+                return <JobMatcher userId={userId} />;
             case 'analytics':
-                return <Analytics userId={user?.id} />;
+                return <Analytics userId={userId} />;
             case 'career-path':
                 return <CareerPathGenerator />;
-            case 'optimizer':
-                // Assuming we pass a selected resume ID logic later, for now render empty or default wrapper
-                // Or maybe we need a wrapper to select resume first? 
-                // Let's render the component. It might need props.
-                return <div className="text-center text-slate-400 mt-20">Select a resume from "My Resumes" to optimize.</div>;
             case 'history':
-                return <HistoryView userId={user?.id} onOpenResumes={() => setActiveTab('resumes')} />;
+                return <HistoryView userId={userId} onOpenResumes={() => navigate('resumes')} onOpenResume={openResume} />;
             default:
-                return (
-                    <Overview
-                        userId={user?.id}
-                        onUploadClick={() => setActiveTab('resumes')}
-                        onViewHistory={() => setActiveTab('history')}
-                    />
-                );
+                return <Overview userId={userId} onOpenResume={openResume}
+                    onUploadClick={() => navigate('resumes', { upload: true })}
+                    onViewHistory={() => navigate('history')} />;
         }
-    };
+    }
 
     return (
-        <DashboardLayout
-            activeTab={activeTab}
-            setActiveTab={setActiveTab}
-            onLogout={onClose}
-            user={user}
-        >
+        <DashboardLayout activeTab={page.tab} setActiveTab={navigate} onLogout={onClose} user={user}>
             {renderContent()}
         </DashboardLayout>
     );
-};
-
-export default UserDashboard;
+}

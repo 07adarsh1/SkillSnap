@@ -92,6 +92,7 @@ router.post('/upload-resume', requireAuth, upload.single('file'), async (req, re
       user_id: userId,
       filename: req.file.originalname,
       content_text: textContent,
+      job_description: typeof req.body.job_description === 'string' ? req.body.job_description.trim() : '',
       uploaded_at: new Date().toISOString(),
       version: 1,
     };
@@ -102,6 +103,7 @@ router.post('/upload-resume', requireAuth, upload.single('file'), async (req, re
       message: 'Resume uploaded successfully',
       resume_id: resumeId,
       filename: req.file.originalname,
+      uploaded_at: resumeDoc.uploaded_at,
       text_preview: textContent.slice(0, 300),
     });
   } catch (err) {

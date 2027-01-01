@@ -1,29 +1,12 @@
-import React, { useEffect, useMemo, useState, useCallback } from 'react';
+import { latestFirst, dateLabel, analysisTime } from './dates.mjs';
+import React, { useMemo, useState } from 'react';
 import { Calendar, Clock3, FileText, Loader2, Search } from 'lucide-react';
-import { getUserAnalysisHistory } from '../../services/api';
+import { useReports } from './useReports';
 
-const HistoryView = ({ userId, onOpenResumes }) => {
-    const [items, setItems] = useState([]);
-    const [loading, setLoading] = useState(false);
+const HistoryView = ({ userId, onOpenResumes, onOpenResume }) => {
+    const { history, error, loading } = useReports(userId);
+    const items = useMemo(() => latestFirst(history), [history]);
     const [query, setQuery] = useState('');
-
-    const fetchHistory = useCallback(async () => {
-        if (!userId) return;
-        setLoading(true);
-        try {
-            const data = await getUserAnalysisHistory(userId);
-            setItems(Array.isArray(data) ? data : []);
-        } catch (error) {
-            console.error('Failed to load history', error);
-            setItems([]);
-        } finally {
-            setLoading(false);
-        }
-    }, [userId]);
-
-    useEffect(() => {
-        fetchHistory();
-    }, [fetchHistory]);
 
     const filteredItems = useMemo(() => {
         const normalized = query.trim().toLowerCase();
@@ -40,7 +23,7 @@ const HistoryView = ({ userId, onOpenResumes }) => {
                 <div className="flex items-center justify-between gap-4 flex-wrap">
                     <div>
                         <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">Analysis History</h2>
-                        <p className="text-slate-500 text-xs mt-1">Review your previously uploaded resumes and ATS evaluation history.</p>
+                        <p className="text-slate-500 text-xs mt-1">Latest activity for up to 50 recent uploads.</p>
                     </div>
                     <button
                         onClick={onOpenResumes}
@@ -56,14 +39,14 @@ const HistoryView = ({ userId, onOpenResumes }) => {
                 <Search className="w-4 h-4 text-slate-400 ml-1" />
                 <input
                     type="text"
-                    placeholder="Search history by resume name..."
+                    aria-label="Search history" placeholder="Search history by resume name..."
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
                     className="bg-transparent border-none focus:ring-0 text-slate-900 w-full placeholder:text-slate-400 outline-none text-xs"
                 />
             </div>
 
-            {loading ? (
+            {error ? <p role="alert">{error}</p> : loading ? (
                 <div className="text-center py-20 bg-white rounded-3xl border border-slate-200/80 shadow-sm">
                     <Loader2 className="w-8 h-8 text-indigo-600 animate-spin mx-auto mb-3" />
                     <p className="text-slate-500 text-xs font-medium">Loading history records...</p>
@@ -72,7 +55,7 @@ const HistoryView = ({ userId, onOpenResumes }) => {
                 <div className="text-center py-20 bg-white rounded-3xl border border-slate-200/80 shadow-sm">
                     <FileText className="w-10 h-10 text-indigo-600/40 mx-auto mb-3" />
                     <p className="text-slate-900 font-bold text-sm">No history records found</p>
-                    <p className="text-slate-500 text-xs mt-1">Upload resumes from the Resumes tab to generate historical logs.</p>
+                    <p className="text-slate-500 text-xs mt-1">{query.trim() ? 'Try another filename.' : 'Upload a resume to get started.'}</p>
                 </div>
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -89,7 +72,7 @@ const HistoryView = ({ userId, onOpenResumes }) => {
                                     </span>
                                 ) : (
                                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
-                                        Pending
+                                        Unscored
                                     </span>
                                 )}
                             </div>
@@ -97,11 +80,11 @@ const HistoryView = ({ userId, onOpenResumes }) => {
                             <div className="space-y-1.5 text-xs text-slate-500">
                                 <div className="flex items-center gap-2">
                                     <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                                    <span>{new Date(item.uploaded_at).toLocaleDateString()}</span>
+                                    <span>Uploaded · {dateLabel(item.uploaded_at)}</span>
                                 </div>
                                 <div className="flex items-center gap-2">
                                     <Clock3 className="w-3.5 h-3.5 text-slate-400" />
-                                    <span>{new Date(item.uploaded_at).toLocaleTimeString()}</span>
+                                    <span>{item.analysis_result ? 'Analyzed · ' + dateLabel(analysisTime(item), true) : 'No analysis yet'}</span>
                                 </div>
                             </div>
 
@@ -113,6 +96,9 @@ const HistoryView = ({ userId, onOpenResumes }) => {
                                     </span>
                                 </div>
                             </div>
+                            <button onClick={() => onOpenResume(item)} className="mt-4 w-full py-2 rounded-xl bg-indigo-50 text-indigo-700 font-semibold text-sm hover:bg-indigo-100">
+                                {item.analysis_result ? 'View analysis' : 'Open resume'}
+                            </button>
                         </div>
                     ))}
                 </div>

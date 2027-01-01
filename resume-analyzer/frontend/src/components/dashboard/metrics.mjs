@@ -1,3 +1,4 @@
+import { activityTime } from './dates.mjs';
 // History holds the latest report per resume, not an event log of every scan.
 export function summarize(history) {
     const reports = [];
@@ -7,8 +8,7 @@ export function summarize(history) {
         const report = row.analysis_result ?? row.last_analysis;
         const score = report?.ats_score ?? row.ats_score;
         if (!report || !Number.isFinite(score) || score < 0 || score > 100) continue;
-        const time = [report.created_at, row.updated_at, row.uploaded_at]
-            .map(value => Date.parse(value)).find(Number.isFinite);
+        const time = activityTime(row);
         reports.push({ ...row, analysis_result: report, ats_score: score, time });
         if (!row.job_description?.trim() || !Array.isArray(report.missing_skills)) continue;
         targets++;

@@ -8,8 +8,10 @@ const UploadSection = ({ onUpload, isUploading, uploadSuccess }) => {
     const [jobDescription, setJobDescription] = useState('');
     const [showJdInput, setShowJdInput] = useState(false);
 
+    const [fileError, setFileError] = useState('');
     const onDrop = useCallback((acceptedFiles) => {
         if (acceptedFiles?.length > 0) {
+            setFileError('');
             setSelectedFile(acceptedFiles[0]);
         }
     }, []);
@@ -20,7 +22,11 @@ const UploadSection = ({ onUpload, isUploading, uploadSuccess }) => {
             'application/pdf': ['.pdf'],
             'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx']
         },
-        multiple: false
+        multiple: false,
+        maxSize: 10 * 1024 * 1024,
+        minSize: 1,
+        disabled: isUploading,
+        onDropRejected: () => setFileError('Choose one non-empty PDF or DOCX file up to 10 MB.')
     });
 
     const handleStartAnalysis = (e) => {
@@ -40,6 +46,7 @@ const UploadSection = ({ onUpload, isUploading, uploadSuccess }) => {
             animate={{ opacity: 1, y: 0 }}
             className="w-full max-w-2xl mx-auto space-y-4"
         >
+            {fileError && <p role="alert" className="text-sm text-rose-700">{fileError}</p>}
             {/* File Dropzone / File Selected Card */}
             {!selectedFile ? (
                 <div
@@ -81,7 +88,7 @@ const UploadSection = ({ onUpload, isUploading, uploadSuccess }) => {
                         </div>
                         <button
                             type="button"
-                            onClick={handleRemoveFile}
+                            aria-label="Remove selected file" onClick={handleRemoveFile}
                             disabled={isUploading}
                             className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-all"
                             title="Remove file"
@@ -101,7 +108,7 @@ const UploadSection = ({ onUpload, isUploading, uploadSuccess }) => {
                 >
                     <div className="flex items-center gap-2">
                         <Sparkles className="w-4 h-4 text-indigo-600" />
-                        <span>Target Job Description <span className="text-slate-400 font-normal">(Optional for Semantic Cosine Match)</span></span>
+                        <span>Target Job Description <span className="text-slate-400 font-normal">(optional)</span></span>
                     </div>
                     {showJdInput ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
                 </button>
@@ -115,7 +122,7 @@ const UploadSection = ({ onUpload, isUploading, uploadSuccess }) => {
                             className="overflow-hidden mt-3 pt-3 border-t border-slate-100 space-y-2"
                         >
                             <textarea
-                                value={jobDescription}
+                                aria-label="Target job description" value={jobDescription}
                                 onChange={(e) => setJobDescription(e.target.value)}
                                 placeholder="Paste the target job description or role requirements here to calculate semantic cosine distance and missing skills..."
                                 rows={4}
@@ -143,7 +150,7 @@ const UploadSection = ({ onUpload, isUploading, uploadSuccess }) => {
                     {isUploading ? (
                         <>
                             <Loader2 className="w-4 h-4 animate-spin" />
-                            <span>Computing Embeddings & Rubric...</span>
+                            <span>Analyzing resume…</span>
                         </>
                     ) : uploadSuccess ? (
                         <>
