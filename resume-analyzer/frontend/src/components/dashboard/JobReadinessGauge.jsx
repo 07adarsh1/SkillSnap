@@ -62,7 +62,7 @@ const JobReadinessGauge = ({ report }) => {
                         key !== 'total' && Number.isFinite(item?.score) && Number.isFinite(item.max) && (
                             <div className="flex justify-between gap-2" key={key}>
                                 <dt className="capitalize">{key.replaceAll('_', ' ')}</dt>
-                                <dd>{item.score} / {item.max}</dd>
+                                <dd>{key === 'strictness_deductions' && item.score > 0 ? '−' : ''}{item.score} / {item.max}</dd>
                             </div>
                         ))}
                 </dl>

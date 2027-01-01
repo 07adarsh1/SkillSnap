@@ -95,7 +95,7 @@ const ResultsDashboard = ({ data: initialData, resumeId, jobDescription: initial
     const matchVariant = safeScore >= 80 ? 'success' : safeScore >= 60 ? 'warning' : 'danger';
 
     const breakdownLabels = {
-        skills_alignment: 'Skills Alignment',
+        skills_alignment: safeMatchedSkills.length + safeMissingSkills.length ? 'Skills Alignment' : 'Recognized Resume Skills',
         semantic_relevance: 'Semantic Relevance (Cosine Similarity)',
         section_coverage: 'Section Coverage',
         impact_evidence: 'Impact Evidence & Action Verbs',
@@ -165,7 +165,7 @@ const ResultsDashboard = ({ data: initialData, resumeId, jobDescription: initial
                                     : data.semantic_unavailable ? "Job skills were checked without semantic matching."
                                     : hasJobDescription
                                     ? `Semantic relevance & cosine distance calculated against your job requirements.`
-                                    : `Currently evaluating baseline ATS structure. Paste a Job Description to calculate vector embeddings & keyword fit.`}
+                                    : `General scans assess skills, sections, impact and formatting. Add a job description to check role fit.`}
                             </p>
                         </div>
                     </div>
@@ -333,7 +333,7 @@ const ResultsDashboard = ({ data: initialData, resumeId, jobDescription: initial
                                             </Badge>
                                         ))}
                                         {safeMissingSkills.length === 0 && (
-                                            <span className="text-emerald-600 text-xs font-semibold">All required role skills matched!</span>
+                                            <span className="text-emerald-600 text-xs font-semibold">{safeMatchedSkills.length ? 'All detected role skills matched.' : 'No role skills detected. Skill points reflect resume skills only.'}</span>
                                         )}
                                     </div>
                                 </div>
@@ -399,7 +399,7 @@ const ResultsDashboard = ({ data: initialData, resumeId, jobDescription: initial
                                                     )}
                                                 </div>
                                                 <span className="font-mono text-slate-700 font-bold">
-                                                    {score.toFixed(1)} / {max.toFixed(0)}
+                                                    {isDeduction && score > 0 ? '−' : ''}{score.toFixed(1)} / {max.toFixed(0)}
                                                 </span>
                                             </div>
                                             <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden border border-slate-200/50">
@@ -416,6 +416,18 @@ const ResultsDashboard = ({ data: initialData, resumeId, jobDescription: initial
                                                     style={{ width: `${isDeduction && score === 0 ? 0 : percentage}%` }}
                                                 />
                                             </div>
+                                            {isDeduction && Array.isArray(item.items) && item.items.length > 0 && (
+                                                <ul className="space-y-1 text-xs text-slate-600">
+                                                    {item.items.map(({ reason, points }) => (
+                                                        <li key={reason} className="flex justify-between gap-3">
+                                                            <span>{reason}</span><span>−{points}</span>
+                                                        </li>
+                                                    ))}
+                                                    {item.requested > score && (
+                                                        <li>Only {score} of {item.requested} penalty points applied because the score cannot fall below zero.</li>
+                                                    )}
+                                                </ul>
+                                            )}
                                         </div>
                                     );
                                 })}
