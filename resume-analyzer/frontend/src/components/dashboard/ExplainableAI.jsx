@@ -1,37 +1,19 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React from 'react';
+import { useReportRequest } from './useReportRequest';
 import { motion } from 'framer-motion';
 import { HelpCircle, TrendingUp, TrendingDown, Target, Zap, AlertTriangle, CheckCircle2, Loader2, X } from 'lucide-react';
 import { explainScore } from '../../services/api';
 
-const ExplainableAI = ({ resumeId, currentScore, jobDescription, onClose }) => {
-    const [loading, setLoading] = useState(false);
-    const [explanation, setExplanation] = useState(null);
-    const [error, setError] = useState(null);
+async function loadReport(id) {
+    const data = await explainScore(id);
+    if (!Array.isArray(data?.positive_factors) || !Array.isArray(data?.negative_factors)) throw Error('Invalid report');
+    return data;
+}
 
-    const handleExplain = useCallback(async () => {
-        if (!jobDescription) {
-            setError('A target job description is required to calculate score explanation');
-            return;
-        }
+const ExplainableAI = ({ resumeId, currentScore, onClose }) => {
+    const { data: explanation, loading, error, retry } = useReportRequest(resumeId, loadReport);
 
-        setLoading(true);
-        setError(null);
-
-        try {
-            const data = await explainScore(resumeId, jobDescription);
-            setExplanation(data);
-        } catch (err) {
-            setError(err.response?.data?.detail || 'Failed to generate explanation');
-        } finally {
-            setLoading(false);
-        }
-    }, [resumeId, jobDescription]);
-
-    useEffect(() => {
-        if (jobDescription && !explanation && !loading && !error) {
-            handleExplain();
-        }
-    }, [jobDescription, explanation, loading, error, handleExplain]);
+    const stale = Number.isFinite(explanation?.score) && explanation.score !== currentScore;
 
     const renderFactorText = (item) => {
         if (!item) return '';
@@ -50,8 +32,7 @@ const ExplainableAI = ({ resumeId, currentScore, jobDescription, onClose }) => {
         if (typeof item === 'string') return item;
         if (typeof item === 'object') {
             const text = item.action || item.description || item.title || '';
-            const impact = item.expected_impact ? ` (${item.expected_impact})` : '';
-            return `${text}${impact}`;
+            return text;
         }
         return String(item);
     };
@@ -89,29 +70,24 @@ const ExplainableAI = ({ resumeId, currentScore, jobDescription, onClose }) => {
 
                 {/* Content */}
                 <div className="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar text-slate-900">
-                    {!jobDescription && !explanation ? (
-                        <div className="p-8 text-center bg-slate-50 border border-slate-200/80 rounded-3xl space-y-2">
-                            <AlertTriangle className="w-8 h-8 text-amber-600 mx-auto mb-2" />
-                            <h3 className="text-sm font-bold text-slate-900">Target Job Description Required</h3>
-                            <p className="text-xs text-slate-500 max-w-md mx-auto">
-                                To see an in-depth score explanation and factor weights, please provide a target Job Description in the dashboard.
-                            </p>
-                        </div>
-                    ) : loading ? (
+                    {loading ? (
                         <div className="py-16 text-center space-y-3">
                             <Loader2 className="w-8 h-8 text-indigo-600 animate-spin mx-auto" />
                             <p className="text-xs text-slate-500 font-medium">Loading saved score breakdown…</p>
                         </div>
                     ) : error ? (
                         <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl text-xs text-rose-700">
-                            {error}
+                            <p role="alert">{error}</p>
+                            <button onClick={retry} className="mt-3 font-bold underline">Try again</button>
                         </div>
+                    ) : stale ? (
+                        <p role="alert">A different score was saved. Reopen the latest analysis to see its breakdown.</p>
                     ) : explanation ? (
                         <div className="space-y-6">
                             {/* Summary Card */}
                             <div className="p-5 bg-gradient-to-r from-indigo-50/60 to-slate-50 border border-indigo-100 rounded-3xl flex flex-col sm:flex-row items-center justify-between gap-4">
                                 <div>
-                                    <h3 className="text-sm font-bold text-indigo-950">Calculated ATS Score: {explanation.score ?? currentScore ?? '—'}/100</h3>
+                                    <h3 className="text-sm font-bold text-indigo-950">Calculated ATS Score: {currentScore ?? explanation.score ?? '—'}/100</h3>
                                     <p className="text-xs text-slate-600 mt-0.5">{explanation.reasoning || explanation.summary || 'Rubric evaluation completed with sentence embeddings and rubric heuristics.'}</p>
                                 </div>
                             </div>

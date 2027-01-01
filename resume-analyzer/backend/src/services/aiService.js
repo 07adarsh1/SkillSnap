@@ -6,7 +6,7 @@ export class AIService {
   constructor() {
     this.apiKey = config.GROQ_API_KEY;
     this.modelName = config.GROQ_MODEL || 'openai/gpt-oss-120b';
-    this.client = this.apiKey ? new Groq({ apiKey: this.apiKey }) : null;
+    this.client = this.apiKey ? new Groq({ apiKey: this.apiKey, timeout: 30000, maxRetries: 0 }) : null;
   }
 
   parseJsonResponse(responseText) {
@@ -64,19 +64,6 @@ ${jobDescription ? `Job Description: ${jobDescription}` : ''}
 
 Provide your analysis in STRICT JSON format with the following structure:
 {
-    "resume_score": <number 0-100>,
-    "ats_score": <number 0-100>,
-    "skills": {
-        "matched": [<list of skills found in resume>],
-        "missing": [<list of important skills not found>],
-        "recommended": [<list of skills to add>]
-    },
-    "section_scores": {
-        "education": <number 0-100>,
-        "experience": <number 0-100>,
-        "projects": <number 0-100>,
-        "skills": <number 0-100>
-    },
     "strengths": [<list of 3-4 specific resume strengths>],
     "resume_category": "<Fresher or Experienced>",
     "improvement_tips": [<list of 3-4 specific actionable tips>],
@@ -85,7 +72,7 @@ Provide your analysis in STRICT JSON format with the following structure:
 
 Rules for strengths and improvement_tips:
 - Keep each point concise (max 18 words).
-- Avoid generic filler text.
+- Avoid generic filler text. Do not estimate scores, point gains or percentages.
 - Focus on resume content and JD relevance.
 
 IMPORTANT: Return ONLY the JSON object.`;
@@ -297,8 +284,7 @@ ${resumeText}
 
 Provide analysis in STRICT JSON format:
 {
-    "confidence_score": <number 0-100>,
-    "authenticity_score": <number 0-100>,
+
     "issues": [
         {
             "type": "weak_language|buzzwords|vague_claim|unrealistic|inconsistency",
@@ -317,7 +303,7 @@ Provide analysis in STRICT JSON format:
         }
     ],
     "risk_level": "low|medium|high",
-    "overall_assessment": "<summary of resume quality>"
+    "overall_assessment": "<writing feedback only, without scores or claims of authenticity>"
 }
 
 Return ONLY the JSON object.`;

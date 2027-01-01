@@ -222,7 +222,7 @@ const JobMatcher = ({ userId }) => {
                                                             <div className="flex items-center gap-1.5 shrink-0">
                                                                 {typeof r.ats_score === 'number' && (
                                                                     <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700">
-                                                                        {Math.round(r.ats_score)} pts
+                                                                        {r.ats_score} pts
                                                                     </span>
                                                                 )}
                                                                 {isSelected && <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0" />}

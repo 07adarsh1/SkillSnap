@@ -1,3 +1,4 @@
+import { missingTarget } from './metrics.mjs';
 import React from 'react';
 import { useReports } from './useReports';
 
@@ -30,7 +31,7 @@ export default function Analytics({ userId }) {
                                 <span className="truncate" title={row.filename}>{row.filename}</span>
                                 <strong>{row.ats_score}/100</strong>
                             </div>
-                            <div className="text-xs text-slate-500 my-1">{row.time == null ? 'Date unavailable' : new Date(row.time).toLocaleDateString()} · {row.job_description?.trim() ? 'Targeted' : 'General'}</div>
+                            <div className="text-xs text-slate-500 my-1">{row.time == null ? 'Date unavailable' : new Date(row.time).toLocaleDateString()} · {row.analysis_result.semantic_unavailable ? 'Partial score' : row.job_description?.trim() ? 'Targeted' : missingTarget(row.analysis_result) ? 'Target unavailable' : 'General'}</div>
                             <div className="bg-slate-100 rounded-full"><div className="rounded-full h-2 bg-indigo-600" style={{ width: row.ats_score + '%' }} /></div>
                         </div>
                     ))}

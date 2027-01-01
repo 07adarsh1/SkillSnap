@@ -234,7 +234,7 @@ const ResumeManager = ({ userId, initialScanResult }) => {
                                             <span className="text-slate-600">ATS Score</span>
                                             <span className={`text-base font-black font-mono ${resume.ats_score > 70 ? 'text-emerald-700' :
                                                 resume.ats_score > 50 ? 'text-amber-700' : 'text-rose-700'
-                                                }`}>{Math.round(resume.ats_score)}/100</span>
+                                                }`}>{resume.ats_score}/100</span>
                                         </div>
                                         <div className="w-full bg-slate-200/80 rounded-full h-1.5 overflow-hidden">
                                             <div
@@ -254,7 +254,7 @@ const ResumeManager = ({ userId, initialScanResult }) => {
                                             onClick={async () => {
                                                 setRetryingId(resume.id);
                                                 try {
-                                                    await analyzeResume(resume.id, "");
+                                                    await analyzeResume(resume.id, resume.job_description || resume.optimization_metadata?.job_description || '');
                                                     await fetchResumes();
                                                 } catch (error) {
                                                     console.error("Retry analysis failed", error);

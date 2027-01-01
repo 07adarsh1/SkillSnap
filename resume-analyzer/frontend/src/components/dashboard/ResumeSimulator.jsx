@@ -15,10 +15,15 @@ export default function ResumeSimulator({ resume }) {
         setResult(null);
         try {
             const data = await simulateImprovement(resume.id, text.trim());
-            if (data?.method !== 'ats_rescore') throw Error();
-            setResult(data);
-        } catch {
-            setError('Could not calculate the preview. Please try again.');
+            if (data?.method !== 'ats_rescore' || ![data.old_score, data.new_score].every(n => Number.isFinite(n) && n >= 0 && n <= 100)) throw Error();
+            if (data.baseline_mode && data.baseline_mode !== (resume.job_description?.trim() ? 'targeted' : 'general')) {
+                setError('The saved target changed. Refresh the dashboard and try again.');
+                return;
+            }
+            const saved = data.saved_score ?? resume.ats_score;
+            setResult({ ...data, saved, delta: Number((data.new_score - data.old_score).toFixed(1)) });
+        } catch (err) {
+            setError(err.response?.data?.detail || 'Could not calculate the preview. Please try again.');
         } finally {
             setBusy(false);
         }
@@ -38,9 +43,19 @@ export default function ResumeSimulator({ resume }) {
                         {busy ? 'Calculating…' : 'Compare ATS scores'}
                     </button>
                     {error && <p role="alert">{error}</p>}
-                    {result && <p role="status" className="rounded-xl bg-indigo-50 p-4 text-indigo-900">
-                        Original {result.old_score}/100 · Preview {result.new_score}/100 · {result.delta > 0 ? '+' : ''}{result.delta} points
-                    </p>}
+                    {result && (
+                        <div role="status" className="rounded-xl bg-indigo-50 p-4 text-indigo-950 space-y-2">
+                            {Number.isFinite(result.saved) && <p>Saved ATS score · {result.saved}/100</p>}
+                            {result.saved_mode === 'missing_target' ? (
+                                <p>The original job description is unavailable. Both scores below use general scoring. Add the job description in My Resumes to rerun the targeted analysis.</p>
+                            ) : Number.isFinite(result.saved) && result.saved !== result.old_score ? (
+                                <p>The saved score differs from the current calculation. The change below compares two fresh calculations.</p>
+                            ) : null}
+                            <p>Recalculated baseline · {result.old_score}/100</p>
+                            <p>With your edit · {result.new_score}/100</p>
+                            <strong className="block">Change from baseline · {result.delta > 0 ? '+' : ''}{result.delta} points</strong>
+                        </div>
+                    )}
                 </form>
             )}
         </section>

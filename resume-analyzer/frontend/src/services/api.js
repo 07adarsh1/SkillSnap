@@ -211,9 +211,9 @@ export const explainScore = async (resumeId, jobDescription) => {
                 { factor: "Quantification", impact: "medium", evidence: "Lack of specific metrics in some project descriptions." }
             ],
             improvement_actions: [
-                { action: "Add Containerization Project", expected_impact: "+5 pts", priority: "high" },
-                { action: "Rewrite Summary", expected_impact: "+3 pts", priority: "medium" },
-                { action: "Quantify Side Projects", expected_impact: "+2 pts", priority: "low" }
+                { action: "Add Containerization Project", priority: "high" },
+                { action: "Rewrite Summary", priority: "medium" },
+                { action: "Quantify Side Projects", priority: "low" }
             ],
             score_breakdown: {
                 skills_match: 85,
@@ -296,8 +296,6 @@ export const checkResumeQuality = async (resumeId) => {
     // Demo Mode Mock
     if (resumeId && typeof resumeId === 'string' && resumeId.startsWith('demo-')) {
         return new Promise(resolve => setTimeout(() => resolve({
-            confidence_score: 88,
-            authenticity_score: 95,
             issues: [
                 { type: "weak_language", severity: "low", location: "Experience Section", example: "Responsible for managing...", issue: "Passive voice usage" },
                 { type: "repetition", severity: "low", location: "Summary", example: "Passionate about... Passionate regarding...", issue: "Repetitive phrasing" }

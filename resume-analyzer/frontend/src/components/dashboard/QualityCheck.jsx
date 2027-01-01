@@ -1,32 +1,17 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React from 'react';
+import { useReportRequest } from './useReportRequest';
 import { motion } from 'framer-motion';
 import { Shield, CheckCircle2, Loader2, X } from 'lucide-react';
 import { checkResumeQuality } from '../../services/api';
 
+async function loadReport(id) {
+    const data = await checkResumeQuality(id);
+    if (!Array.isArray(data?.issues)) throw Error('Invalid report');
+    return data;
+}
+
 const QualityCheck = ({ resumeId, onClose }) => {
-    const [loading, setLoading] = useState(false);
-    const [report, setReport] = useState(null);
-    const [error, setError] = useState(null);
-
-    const handleCheck = useCallback(async () => {
-        setLoading(true);
-        setError(null);
-
-        try {
-            const data = await checkResumeQuality(resumeId);
-            setReport(data);
-        } catch (err) {
-            setError(err.response?.data?.detail || 'Failed to check resume quality');
-        } finally {
-            setLoading(false);
-        }
-    }, [resumeId]);
-
-    useEffect(() => {
-        if (!report && !loading) {
-            handleCheck();
-        }
-    }, [report, loading, handleCheck]);
+    const { data: report, loading, error, retry } = useReportRequest(resumeId, loadReport);
 
     const getSeverityColor = (severity) => {
         switch (severity) {
@@ -37,8 +22,7 @@ const QualityCheck = ({ resumeId, onClose }) => {
         }
     };
 
-    const qualityScore = report ? (report.authenticity_score || report.confidence_score || report.quality_score || 88) : null;
-    const summaryText = report ? (report.overall_assessment || report.summary || 'Resume demonstrates strong authenticity with realistic metric claims.') : '';
+    const summaryText = report?.overall_assessment || report?.summary;
 
     return (
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4">
@@ -56,7 +40,7 @@ const QualityCheck = ({ resumeId, onClose }) => {
                                 <Shield className="w-5 h-5" />
                             </div>
                             <div>
-                                <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">Authenticity & Quality Verification</h2>
+                                <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">Resume writing review</h2>
                                 <p className="text-xs text-slate-500">Detecting buzzword stuffing, vague claims, and formatting risks</p>
                             </div>
                         </div>
@@ -74,11 +58,12 @@ const QualityCheck = ({ resumeId, onClose }) => {
                     {loading ? (
                         <div className="py-16 text-center space-y-3">
                             <Loader2 className="w-8 h-8 text-indigo-600 animate-spin mx-auto" />
-                            <p className="text-xs text-slate-500 font-medium">Running deep quality audit & linguistic sanity checks...</p>
+                            <p className="text-xs text-slate-500 font-medium">Reviewing resume wording…</p>
                         </div>
                     ) : error ? (
                         <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl text-xs text-rose-700">
-                            {error}
+                            <p role="alert">{error}</p>
+                            <button onClick={retry} className="mt-3 font-bold underline">Try again</button>
                         </div>
                     ) : report ? (
                         <div className="space-y-6">
@@ -86,7 +71,7 @@ const QualityCheck = ({ resumeId, onClose }) => {
                             <div className="p-5 bg-gradient-to-r from-emerald-50/60 to-teal-50/40 border border-emerald-100 rounded-3xl flex flex-col sm:flex-row items-center justify-between gap-4">
                                 <div>
                                     <h3 className="text-sm font-bold text-emerald-950">
-                                        Quality Score: {qualityScore}/100
+                                        AI feedback on wording and consistency
                                     </h3>
                                     <p className="text-xs text-emerald-800 mt-0.5">
                                         {summaryText}
@@ -102,8 +87,8 @@ const QualityCheck = ({ resumeId, onClose }) => {
                                 {(report.issues || []).length === 0 ? (
                                     <div className="p-6 text-center bg-emerald-50/40 border border-emerald-100 rounded-3xl space-y-1">
                                         <CheckCircle2 className="w-6 h-6 text-emerald-600 mx-auto" />
-                                        <p className="text-xs font-bold text-emerald-900">Zero Red Flags Detected</p>
-                                        <p className="text-[11px] text-slate-500">Your resume passed all consistency and buzzword checks.</p>
+                                        <p className="text-xs font-bold text-emerald-900">No issues flagged in this review</p>
+                                        <p className="text-[11px] text-slate-500">Check dates, qualifications and figures yourself.</p>
                                     </div>
                                 ) : (
                                     (report.issues || []).map((issue, i) => (

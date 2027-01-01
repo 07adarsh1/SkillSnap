@@ -1,3 +1,4 @@
+import { advice } from '../services/reportSafety.js';
 import { requireAuth } from '../middleware/auth.js';
 import express from 'express';
 import multer from 'multer';
@@ -141,13 +142,15 @@ router.post('/analyze-resume', requireAuth, async (req, res) => {
       console.warn('Groq AI enhancement failed, using NLP result:', err.message);
     }
 
-    const rawStrengths = groqResult.strengths?.length
-      ? groqResult.strengths
+    const highlights = advice(groqResult?.strengths);
+    const rawStrengths = highlights.length
+      ? highlights
       : buildFallbackStrengths(nlpResult, nlpResult.resume_skills, job_description);
     const strengths = normalizePoints(rawStrengths, 4);
 
-    const rawTips = groqResult.improvement_tips?.length
-      ? groqResult.improvement_tips
+    const tips = advice(groqResult?.improvement_tips);
+    const rawTips = tips.length
+      ? tips
       : nlpResult.ai_suggestions;
     const suggestions = normalizePoints(rawTips, 4);
 
@@ -165,8 +168,9 @@ router.post('/analyze-resume', requireAuth, async (req, res) => {
       ai_suggestions: suggestions,
       strengths,
       score_breakdown: nlpResult.score_breakdown,
-      section_scores: groqResult.section_scores ?? null,
-      category: groqResult.resume_category ?? null,
+      cap_reasons: nlpResult.cap_reasons,
+      semantic_unavailable: nlpResult.semantic_unavailable,
+      category: groqResult?.resume_category ?? null,
       created_at: new Date().toISOString(),
     };
 

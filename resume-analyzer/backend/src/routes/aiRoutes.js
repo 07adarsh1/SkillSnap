@@ -1,3 +1,4 @@
+import { scoringMode, validScore } from '../services/reportSafety.js';
 import { nlpEngine } from '../services/nlpEngine.js';
 import { requireAuth } from '../middleware/auth.js';
 import express from 'express';
@@ -21,6 +22,10 @@ router.post('/ats-heatmap', requireAuth, async (req, res) => {
     }
 
     const heatmapData = await aiService.analyzeAtsHeatmap(resume.content_text);
+    if (!Array.isArray(heatmapData?.sections) || !heatmapData.sections.length ||
+        heatmapData.sections.some(section => !validScore(section?.score))) {
+      return res.status(502).json({ detail: 'Invalid heatmap scores. Please retry.' });
+    }
 
     await db.collection('resumes').updateOne(
       { id: resume_id, user_id: req.user.uid },
@@ -50,6 +55,9 @@ router.post('/job-match', requireAuth, async (req, res) => {
 
     const matchData = await aiService.matchJob(resume.content_text, job_description);
 
+    if (!validScore(matchData?.match_percentage)) {
+      return res.status(502).json({ detail: 'Invalid match percentage. Please retry.' });
+    }
     await db.collection('resumes').updateOne(
       { id: resume_id, user_id: req.user.uid },
       { $set: { last_job_match: matchData } }
@@ -77,13 +85,22 @@ router.post('/simulate-improvement', requireAuth, async (req, res) => {
     }
 
     // Re-score both inputs under the same saved target. Never persist a hypothetical edit.
-    const source = resume.content_text?.trim();
-    if (!source) return res.status(422).json({ detail: 'Resume text unavailable.' });
-    const target = resume.job_description || '';
+    const source = resume.content_text;
+    if (!source?.trim()) return res.status(422).json({ detail: 'Resume text unavailable.' });
+    const target = resume.job_description?.trim() || '';
+    const saved = resume.analysis_result ?? resume.last_analysis;
+    const score = saved?.ats_score ?? resume.ats_score;
+    const mode = scoringMode(target, saved);
     const before = await nlpEngine.analyzeResumeVsJob(source, target);
     const after = await nlpEngine.analyzeResumeVsJob(source + '\n' + added_item.trim(), target);
+    if (before.semantic_unavailable || after.semantic_unavailable) {
+      return res.status(503).json({ detail: 'Job matching is temporarily unavailable. Retry the preview later.' });
+    }
     return res.json({
       method: 'ats_rescore',
+      saved_score: validScore(score) ? score : null,
+      saved_mode: mode,
+      baseline_mode: target ? 'targeted' : 'general',
       old_score: before.ats_score,
       new_score: after.ats_score,
       delta: Number((after.ats_score - before.ats_score).toFixed(1)),
