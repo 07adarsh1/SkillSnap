@@ -28,10 +28,10 @@ const ExplainableAI = ({ resumeId, currentScore, jobDescription, onClose }) => {
     }, [resumeId, jobDescription]);
 
     useEffect(() => {
-        if (jobDescription && !explanation && !loading) {
+        if (jobDescription && !explanation && !loading && !error) {
             handleExplain();
         }
-    }, [jobDescription, explanation, loading, handleExplain]);
+    }, [jobDescription, explanation, loading, error, handleExplain]);
 
     const renderFactorText = (item) => {
         if (!item) return '';
@@ -74,7 +74,7 @@ const ExplainableAI = ({ resumeId, currentScore, jobDescription, onClose }) => {
                                 <HelpCircle className="w-5 h-5" />
                             </div>
                             <div>
-                                <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">Score Explainability (XAI)</h2>
+                                <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">ATS score breakdown</h2>
                                 <p className="text-xs text-slate-500">Deconstructing your ATS score and rubric calculations</p>
                             </div>
                         </div>
@@ -100,7 +100,7 @@ const ExplainableAI = ({ resumeId, currentScore, jobDescription, onClose }) => {
                     ) : loading ? (
                         <div className="py-16 text-center space-y-3">
                             <Loader2 className="w-8 h-8 text-indigo-600 animate-spin mx-auto" />
-                            <p className="text-xs text-slate-500 font-medium">Computing factor attribution and SHAP weights...</p>
+                            <p className="text-xs text-slate-500 font-medium">Loading saved score breakdown…</p>
                         </div>
                     ) : error ? (
                         <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl text-xs text-rose-700">
@@ -111,7 +111,7 @@ const ExplainableAI = ({ resumeId, currentScore, jobDescription, onClose }) => {
                             {/* Summary Card */}
                             <div className="p-5 bg-gradient-to-r from-indigo-50/60 to-slate-50 border border-indigo-100 rounded-3xl flex flex-col sm:flex-row items-center justify-between gap-4">
                                 <div>
-                                    <h3 className="text-sm font-bold text-indigo-950">Calculated ATS Score: {currentScore || explanation.score || explanation.ats_score || 75}/100</h3>
+                                    <h3 className="text-sm font-bold text-indigo-950">Calculated ATS Score: {explanation.score ?? currentScore ?? '—'}/100</h3>
                                     <p className="text-xs text-slate-600 mt-0.5">{explanation.reasoning || explanation.summary || 'Rubric evaluation completed with sentence embeddings and rubric heuristics.'}</p>
                                 </div>
                             </div>
@@ -120,7 +120,7 @@ const ExplainableAI = ({ resumeId, currentScore, jobDescription, onClose }) => {
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div className="p-5 bg-emerald-50/40 border border-emerald-100 rounded-3xl space-y-3">
                                     <h4 className="text-xs uppercase font-bold text-emerald-800 flex items-center gap-1.5">
-                                        <TrendingUp className="w-4 h-4 text-emerald-600" /> Positive Score Drivers
+                                        <TrendingUp className="w-4 h-4 text-emerald-600" /> Points earned
                                     </h4>
                                     <ul className="space-y-2 text-xs text-slate-700">
                                         {(explanation.positive_factors || []).map((factor, i) => (
@@ -134,7 +134,7 @@ const ExplainableAI = ({ resumeId, currentScore, jobDescription, onClose }) => {
 
                                 <div className="p-5 bg-rose-50/40 border border-rose-100 rounded-3xl space-y-3">
                                     <h4 className="text-xs uppercase font-bold text-rose-800 flex items-center gap-1.5">
-                                        <TrendingDown className="w-4 h-4 text-rose-600" /> Score Penalties & Gaps
+                                        <TrendingDown className="w-4 h-4 text-rose-600" /> Deductions and gaps
                                     </h4>
                                     <ul className="space-y-2 text-xs text-slate-700">
                                         {(explanation.negative_factors || []).map((factor, i) => (
@@ -151,7 +151,7 @@ const ExplainableAI = ({ resumeId, currentScore, jobDescription, onClose }) => {
                             {actionItems.length > 0 && (
                                 <div className="p-5 bg-slate-50 border border-slate-200/80 rounded-3xl space-y-3">
                                     <h4 className="text-xs uppercase font-bold text-slate-900 flex items-center gap-1.5">
-                                        <Target className="w-4 h-4 text-indigo-600" /> Action Items to Reach 90+ Match
+                                        <Target className="w-4 h-4 text-indigo-600" /> Suggested next steps
                                     </h4>
                                     <div className="space-y-2">
                                         {actionItems.map((item, i) => (

@@ -1,3 +1,4 @@
+import { nlpEngine } from '../services/nlpEngine.js';
 import { requireAuth } from '../middleware/auth.js';
 import express from 'express';
 import { aiService } from '../services/aiService.js';
@@ -64,8 +65,8 @@ router.post('/job-match', requireAuth, async (req, res) => {
 // POST /api/simulate-improvement
 router.post('/simulate-improvement', requireAuth, async (req, res) => {
   try {
-    const { resume_id, added_item, item_type = 'skill', job_description = '' } = req.body;
-    if (!resume_id || !added_item) {
+    const { resume_id, added_item } = req.body;
+    if (!resume_id || typeof added_item !== 'string' || !added_item.trim() || added_item.length > 2000) {
       return res.status(400).json({ detail: 'resume_id and added_item are required' });
     }
 
@@ -75,14 +76,18 @@ router.post('/simulate-improvement', requireAuth, async (req, res) => {
       return res.status(404).json({ detail: 'Resume not found' });
     }
 
-    const simulationData = await aiService.simulateImprovement(
-      resume.content_text,
-      added_item,
-      item_type,
-      job_description
-    );
-
-    return res.json(simulationData);
+    // Re-score both inputs under the same saved target. Never persist a hypothetical edit.
+    const source = resume.content_text?.trim();
+    if (!source) return res.status(422).json({ detail: 'Resume text unavailable.' });
+    const target = resume.job_description || '';
+    const before = await nlpEngine.analyzeResumeVsJob(source, target);
+    const after = await nlpEngine.analyzeResumeVsJob(source + '\n' + added_item.trim(), target);
+    return res.json({
+      method: 'ats_rescore',
+      old_score: before.ats_score,
+      new_score: after.ats_score,
+      delta: Number((after.ats_score - before.ats_score).toFixed(1)),
+    });
   } catch (err) {
     console.error('Simulate Improvement Error:', err);
     return res.status(500).json({ detail: 'Failed to simulate improvement' });

@@ -188,32 +188,6 @@ Return ONLY the JSON object.`;
     return await this.generateJson(prompt);
   }
 
-  async simulateImprovement(resumeText, addedItem, itemType, jobDescription = '') {
-    const prompt = `You are a resume optimization expert. Analyze the impact of adding a new ${itemType} to the resume.
-
-Original Resume:
-${resumeText}
-
-Added ${itemType}:
-${addedItem}
-
-${jobDescription ? `Target Job: ${jobDescription}` : ''}
-
-Provide analysis in STRICT JSON format:
-{
-    "old_score": <number 0-100>,
-    "new_score": <number 0-100>,
-    "impact_percentage": <number representing improvement>,
-    "old_job_match": <number 0-100>,
-    "new_job_match": <number 0-100>,
-    "impact_explanation": "<detailed explanation of the impact>"
-}
-
-Return ONLY the JSON object.`;
-
-    return await this.generateJson(prompt);
-  }
-
   async generateCareerPath(currentRole, targetRole, currentSkills = []) {
     const skillsText = currentSkills && currentSkills.length ? `Current Skills: ${currentSkills.join(', ')}` : '';
 
@@ -310,56 +284,6 @@ Generate 3-5 questions per category. Return ONLY the JSON object.`;
     return await this.generateJson(prompt);
   }
 
-  async explainScore(resumeText, jobDescription, atsScore, matchedSkills = [], missingSkills = []) {
-    const prompt = `You are an AI explainability expert. Provide clear, actionable reasoning for why this resume received its ATS score.
-
-Resume:
-${resumeText}
-
-Job Description:
-${jobDescription}
-
-Current ATS Score: ${atsScore}%
-Matched Skills: ${matchedSkills.join(', ')}
-Missing Skills: ${missingSkills.join(', ')}
-
-Provide explanation in STRICT JSON format:
-{
-    "reasoning": "<detailed explanation of the score>",
-    "positive_factors": [
-        {
-            "factor": "<what helped the score>",
-            "impact": "high|medium|low",
-            "evidence": "<specific example from resume>"
-        }
-    ],
-    "negative_factors": [
-        {
-            "factor": "<what hurt the score>",
-            "impact": "high|medium|low",
-            "evidence": "<specific gap or issue>"
-        }
-    ],
-    "improvement_actions": [
-        {
-            "action": "<specific action to take>",
-            "expected_impact": "+<number> points",
-            "priority": "high|medium|low"
-        }
-    ],
-    "score_breakdown": {
-        "skills_match": <0-100>,
-        "experience_relevance": <0-100>,
-        "keyword_optimization": <0-100>,
-        "formatting_quality": <0-100>
-    }
-}
-
-Return ONLY the JSON object.`;
-
-    return await this.generateJson(prompt);
-  }
-
   async checkResumeQuality(resumeText) {
     const prompt = `You are a resume quality auditor. Analyze this resume for:
 1. Weak/passive language
@@ -401,23 +325,17 @@ Return ONLY the JSON object.`;
     return await this.generateJson(prompt);
   }
 
-  async compareResumeVersions(version1Text, version2Text, version1Score = 70, version2Score = 85) {
-    const prompt = `You are a resume improvement analyst. Compare these two resume versions and explain what changed and why it improved (or worsened) the score.
+  async compareResumeVersions(version1Text, version2Text) {
+    const prompt = `Compare the two resume texts. Describe only observed changes. Do not estimate scores or score changes.
 
-Version 1 (Score: ${version1Score}%):
+Version 1:
 ${version1Text}
 
-Version 2 (Score: ${version2Score}%):
+Version 2:
 ${version2Text}
 
 Provide comparison in STRICT JSON format:
 {
-    "score_change": {
-        "previous": ${version1Score},
-        "current": ${version2Score},
-        "delta": ${version2Score - version1Score},
-        "trend": "${version2Score >= version1Score ? 'improved' : 'declined'}"
-    },
     "key_changes": [
         {
             "section": "<which section changed>",

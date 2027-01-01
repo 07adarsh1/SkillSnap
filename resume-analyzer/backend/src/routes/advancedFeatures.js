@@ -109,7 +109,7 @@ router.post('/interview-questions', requireAuth, async (req, res) => {
 // POST /api/explain-score
 router.post('/explain-score', requireAuth, async (req, res) => {
   try {
-    const { resume_id, job_description } = req.body;
+    const { resume_id } = req.body;
     if (!resume_id) {
       return res.status(400).json({ detail: 'resume_id is required' });
     }
@@ -120,30 +120,29 @@ router.post('/explain-score', requireAuth, async (req, res) => {
       return res.status(404).json({ detail: 'Resume not found' });
     }
 
-    const analysis = resume.last_analysis || {};
-    const atsScore = analysis.ats_score || resume.ats_score || 70;
-    const matchedSkills = analysis.matched_skills || [];
-    const missingSkills = analysis.missing_skills || [];
-
-    const explanation = await aiService.explainScore(
-      resume.content_text,
-      job_description || '',
-      atsScore,
-      matchedSkills,
-      missingSkills
-    );
-
-    await db.collection('resumes').updateOne(
-      { id: resume_id, user_id: req.user.uid },
-      {
-        $set: {
-          score_explanation: explanation,
-          explanation_generated_at: new Date().toISOString(),
-        },
+    const analysis = resume.analysis_result ?? resume.last_analysis;
+    if (!Number.isFinite(analysis?.ats_score) || !analysis.score_breakdown) {
+      return res.status(422).json({ detail: 'Run an analysis to see the score breakdown.' });
+    }
+    const positive_factors = [];
+    const negative_factors = [];
+    for (const [key, item] of Object.entries(analysis.score_breakdown)) {
+      if (key === 'total' || !Number.isFinite(item?.score) || !Number.isFinite(item.max)) continue;
+      const label = key.replaceAll('_', ' ');
+      if (key === 'strictness_deductions') {
+        if (item.score) negative_factors.push(item.score + ' points deducted by the rubric');
+        continue;
       }
-    );
-
-    return res.json(explanation);
+      if (item.score > 0) positive_factors.push(label + ' · ' + item.score + ' of ' + item.max);
+      if (item.score < item.max) negative_factors.push(label + ' · ' + (item.max - item.score).toFixed(1) + ' points below maximum');
+    }
+    return res.json({
+      score: analysis.ats_score,
+      reasoning: 'The stored score includes rubric deductions and any applicable caps. Experience is assessed separately.',
+      positive_factors,
+      negative_factors,
+      improvement_actions: analysis.ai_suggestions ?? [],
+    });
   } catch (err) {
     console.error('Explain Score Error:', err);
     return res.status(500).json({ detail: 'Failed to explain score' });
@@ -210,24 +209,33 @@ router.post('/compare-versions', requireAuth, async (req, res) => {
       return res.status(400).json({ detail: 'Not enough versions to compare' });
     }
 
-    const v1 = versions.find((v) => (v.version || 1) === version1);
-    const v2 = versions.find((v) => (v.version || 1) === version2);
-
-    if (!v1 || !v2) {
-      return res.status(404).json({ detail: 'One or both versions not found' });
+    // Older clients send numeric version labels, which can repeat across branches.
+    const resolve = value => {
+      const rows = versions.filter(v => typeof value === 'string' ? v.id === value : (v.version || 1) === value);
+      return rows.length === 1 ? rows[0] : null;
+    };
+    const v1 = resolve(version1);
+    const v2 = resolve(version2);
+    if (!v1 || !v2 || v1.id === v2.id) {
+      return res.status(400).json({ detail: 'Select two distinct saved versions.' });
     }
 
-    const comparison = await aiService.compareResumeVersions(
-      v1.content_text,
-      v2.content_text,
-      v1.ats_score || 70,
-      v2.ats_score || 85
-    );
-
+    const previous = v1.ats_score ?? null;
+    const current = v2.ats_score ?? null;
+    const comparable = Number.isFinite(previous) && Number.isFinite(current)
+      && (v1.job_description || '').trim() === (v2.job_description || '').trim();
+    const delta = comparable ? Number((current - previous).toFixed(1)) : null;
+    const feedback = await aiService.compareResumeVersions(v1.content_text, v2.content_text);
     return res.json({
-      version1: { id: v1.id, version: v1.version || 1, score: v1.ats_score || 0 },
-      version2: { id: v2.id, version: v2.version || 1, score: v2.ats_score || 0 },
-      comparison,
+      version1: { id: v1.id, version: v1.version || 1, score: previous },
+      version2: { id: v2.id, version: v2.version || 1, score: current },
+      comparison: {
+        key_changes: Array.isArray(feedback.key_changes) ? feedback.key_changes : [],
+        recommendation: feedback.recommendation,
+        score_change: comparable ? {
+          previous, current, delta, trend: delta > 0 ? 'improved' : delta < 0 ? 'declined' : 'unchanged',
+        } : null,
+      },
     });
   } catch (err) {
     console.error('Version Comparison Error:', err);

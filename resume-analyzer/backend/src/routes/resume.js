@@ -165,13 +165,8 @@ router.post('/analyze-resume', requireAuth, async (req, res) => {
       ai_suggestions: suggestions,
       strengths,
       score_breakdown: nlpResult.score_breakdown,
-      section_scores: groqResult.section_scores || {
-        education: Math.round(nlpResult.ats_score * 0.9),
-        experience: Math.round(nlpResult.ats_score),
-        projects: Math.round(nlpResult.ats_score * 0.95),
-        skills: Math.round(nlpResult.ats_score * 1.05),
-      },
-      category: groqResult.resume_category || 'Experienced',
+      section_scores: groqResult.section_scores ?? null,
+      category: groqResult.resume_category ?? null,
       created_at: new Date().toISOString(),
     };
 
