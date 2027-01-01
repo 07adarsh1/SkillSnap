@@ -109,7 +109,7 @@ const HistoryView = ({ userId, onOpenResumes }) => {
                                 <div className="flex items-center justify-between text-xs font-semibold">
                                     <span className="text-slate-600">ATS Score</span>
                                     <span className="font-black text-slate-900 font-mono text-sm">
-                                        {typeof item.ats_score === 'number' ? `${Math.round(item.ats_score)}/100` : '--'}
+                                        {typeof item.ats_score === 'number' ? `${item.ats_score}/100` : '--'}
                                     </span>
                                 </div>
                             </div>

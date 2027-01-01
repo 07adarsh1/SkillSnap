@@ -262,6 +262,7 @@ export class NLPService {
     const missingSkills = jobSkills.filter((s) => !resumeSkillsSet.has(s));
 
     // Vector Embedding & Cosine Similarity for Semantic Relevance
+    let semanticUnavailable = false;
     let semanticSimilarity = 0.0;
     try {
       if (resumeText.trim() && jobDesc.trim()) {
@@ -273,7 +274,7 @@ export class NLPService {
       }
     } catch (err) {
       console.warn('[NLP] Embedding calculation fallback:', err.message);
-      semanticSimilarity = 0.5;
+      semanticUnavailable = true;
     }
 
     // ATS Rubric calculation
@@ -345,7 +346,9 @@ export class NLPService {
 
     return {
       ats_score: finalScore,
-      semantic_similarity: Number((semanticSimilarity * 100).toFixed(1)),
+      semantic_unavailable: semanticUnavailable,
+      cap_reasons: capReasons,
+      semantic_similarity: semanticUnavailable ? null : Number((semanticSimilarity * 100).toFixed(1)),
       resume_skills: resumeSkills,
       matched_skills: matchedSkills,
       missing_skills: missingSkills,

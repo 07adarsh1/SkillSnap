@@ -1,3 +1,4 @@
+import { missingTarget as hasTargetEvidence } from './dashboard/metrics.mjs';
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { PieChart, Pie, Cell, ResponsiveContainer } from 'recharts';
@@ -50,7 +51,7 @@ const ResultsDashboard = ({ data: initialData, resumeId, jobDescription: initial
     const safeMatchedSkills = Array.isArray(matched_skills) ? matched_skills : [];
     const safeMissingSkills = Array.isArray(missing_skills) ? missing_skills : [];
     // Older targeted scans can have an experience assessment but no stored JD.
-    const missingTarget = !appliedJd.trim() && Boolean(data.experience);
+    const missingTarget = !appliedJd.trim() && hasTargetEvidence(data);
     const hasJobDescription = Boolean(appliedJd.trim()) || missingTarget;
     const displaySkills = hasJobDescription ? safeMatchedSkills : safeResumeSkills;
 
@@ -90,7 +91,7 @@ const ResultsDashboard = ({ data: initialData, resumeId, jobDescription: initial
     };
 
     const scoreColor = getColor(safeScore);
-    const matchLabel = getMatchLabel(safeScore);
+    const matchLabel = hasJobDescription ? getMatchLabel(safeScore) : 'General scan';
     const matchVariant = safeScore >= 80 ? 'success' : safeScore >= 60 ? 'warning' : 'danger';
 
     const breakdownLabels = {
@@ -140,6 +141,7 @@ const ResultsDashboard = ({ data: initialData, resumeId, jobDescription: initial
 
     return (
         <div className="space-y-6">
+            {data.semantic_unavailable && <p role="alert">Semantic matching was unavailable. This partial score excludes those points. Retry the analysis later.</p>}
             {data.experience && (
                 <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700">
                     <strong>{data.experience.label}</strong> · {data.experience.reason}
@@ -160,6 +162,7 @@ const ResultsDashboard = ({ data: initialData, resumeId, jobDescription: initial
                             <p className="text-xs text-slate-600 mt-0.5">
                                 {missingTarget
                                     ? 'The original job description was not saved. Paste it again to rerun this comparison.'
+                                    : data.semantic_unavailable ? "Job skills were checked without semantic matching."
                                     : hasJobDescription
                                     ? `Semantic relevance & cosine distance calculated against your job requirements.`
                                     : `Currently evaluating baseline ATS structure. Paste a Job Description to calculate vector embeddings & keyword fit.`}
@@ -236,7 +239,7 @@ const ResultsDashboard = ({ data: initialData, resumeId, jobDescription: initial
                 <Card className="col-span-1 flex flex-col items-center justify-center relative overflow-hidden bg-white border-slate-200/80 shadow-sm">
                     <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-indigo-500 via-violet-500 to-cyan-500" />
                     <CardHeader className="text-center pb-2 z-10">
-                        <CardTitle className="text-slate-900 text-lg">ATS Match Score</CardTitle>
+                        <CardTitle className="text-slate-900 text-lg">ATS Score</CardTitle>
                     </CardHeader>
                     <CardContent className="w-full flex justify-center pb-8 z-10 relative">
                         <div className="relative w-48 h-48">
@@ -263,7 +266,7 @@ const ResultsDashboard = ({ data: initialData, resumeId, jobDescription: initial
                                     className="text-[2.6rem] leading-none font-black font-mono tracking-tight"
                                     style={{ color: scoreColor }}
                                 >
-                                    {Math.round(safeScore)}
+                                    {safeScore}
                                 </span>
                                 <Badge variant={matchVariant} className="px-3.5 py-0.5 font-bold text-xs">
                                     {matchLabel}
@@ -508,7 +511,7 @@ const ResultsDashboard = ({ data: initialData, resumeId, jobDescription: initial
                     <FeatureButton
                         icon={ShieldCheck}
                         title="Quality Check"
-                        desc="Verify authenticity and confidence levels"
+                        desc="Review wording and consistency"
                         onClick={() => setShowQualityCheck(true)}
                         color="#DB2777"
                     />

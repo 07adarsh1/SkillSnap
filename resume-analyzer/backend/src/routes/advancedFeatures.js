@@ -1,3 +1,4 @@
+import { advice, qualityReview, scoringMode, validScore } from '../services/reportSafety.js';
 import { requireAuth } from '../middleware/auth.js';
 import express from 'express';
 import { v4 as uuidv4 } from 'uuid';
@@ -121,13 +122,15 @@ router.post('/explain-score', requireAuth, async (req, res) => {
     }
 
     const analysis = resume.analysis_result ?? resume.last_analysis;
-    if (!Number.isFinite(analysis?.ats_score) || !analysis.score_breakdown) {
+    if (!validScore(analysis?.ats_score) || !analysis.score_breakdown) {
       return res.status(422).json({ detail: 'Run an analysis to see the score breakdown.' });
     }
+    const mode = scoringMode(resume.job_description, analysis);
     const positive_factors = [];
     const negative_factors = [];
     for (const [key, item] of Object.entries(analysis.score_breakdown)) {
       if (key === 'total' || !Number.isFinite(item?.score) || !Number.isFinite(item.max)) continue;
+      if (key === 'semantic_relevance' && (mode === 'general' || analysis.semantic_unavailable)) continue;
       const label = key.replaceAll('_', ' ');
       if (key === 'strictness_deductions') {
         if (item.score) negative_factors.push(item.score + ' points deducted by the rubric');
@@ -138,10 +141,16 @@ router.post('/explain-score', requireAuth, async (req, res) => {
     }
     return res.json({
       score: analysis.ats_score,
-      reasoning: 'The stored score includes rubric deductions and any applicable caps. Experience is assessed separately.',
+      reasoning: [
+        mode === 'missing_target' ? 'The original target was not saved. These are the stored results.' :
+          mode === 'general' ? 'General scan. Semantic relevance requires a job description.' : 'Targeted scan.',
+        analysis.semantic_unavailable ? 'Semantic matching was unavailable for this scan.' : '',
+        ...(Array.isArray(analysis.cap_reasons) ? analysis.cap_reasons : []),
+        'Experience is assessed separately.',
+      ].filter(Boolean).join(' '),
       positive_factors,
       negative_factors,
-      improvement_actions: analysis.ai_suggestions ?? [],
+      improvement_actions: advice(analysis.ai_suggestions),
     });
   } catch (err) {
     console.error('Explain Score Error:', err);
@@ -222,7 +231,11 @@ router.post('/compare-versions', requireAuth, async (req, res) => {
 
     const previous = v1.ats_score ?? null;
     const current = v2.ats_score ?? null;
-    const comparable = Number.isFinite(previous) && Number.isFinite(current)
+    const comparable = validScore(previous) && validScore(current)
+      && [v1, v2].every(v => {
+        const report = v.analysis_result ?? v.last_analysis;
+        return !report?.semantic_unavailable && scoringMode(v.job_description, report) !== 'missing_target';
+      })
       && (v1.job_description || '').trim() === (v2.job_description || '').trim();
     const delta = comparable ? Number((current - previous).toFixed(1)) : null;
     const feedback = await aiService.compareResumeVersions(v1.content_text, v2.content_text);
@@ -257,7 +270,7 @@ const handleQualityCheck = async (req, res) => {
       return res.status(404).json({ detail: 'Resume not found' });
     }
 
-    const qualityReport = await aiService.checkResumeQuality(resume.content_text);
+    const qualityReport = qualityReview(await aiService.checkResumeQuality(resume.content_text));
 
     await db.collection('resumes').updateOne(
       { id: resume_id, user_id: req.user.uid },

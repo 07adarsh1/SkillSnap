@@ -56,6 +56,7 @@ const JobReadinessGauge = ({ report }) => {
                 </div>
 
                 <p className="text-sm truncate max-w-full">{report.filename}</p>
+                {report.analysis_result.semantic_unavailable && <p>Partial score · Semantic matching unavailable</p>}
                 <dl className="w-full mt-4 text-xs space-y-2">
                     {Object.entries(breakdown).map(([key, item]) =>
                         key !== 'total' && Number.isFinite(item?.score) && Number.isFinite(item.max) && (

@@ -26,3 +26,8 @@ export function summarize(history) {
         gaps: [...gaps].sort(([a,x],[b,y]) => y-x || a.localeCompare(b)),
     };
 }
+
+export function missingTarget(report) {
+    return Boolean(report?.experience || report?.matched_skills?.length || report?.missing_skills?.length
+        || report?.score_breakdown?.semantic_relevance?.score > 0);
+}

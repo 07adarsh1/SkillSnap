@@ -1,3 +1,4 @@
+import { advice } from '../services/reportSafety.js';
 import express from 'express';
 import multer from 'multer';
 import { v4 as uuidv4 } from 'uuid';
@@ -99,13 +100,15 @@ router.post('/guest-scan', upload.single('file'), async (req, res) => {
       console.warn('Groq AI enhancement failed in guest scan, using NLP fallback:', err.message);
     }
 
-    const rawStrengths = groqResult.strengths?.length
-      ? groqResult.strengths
+    const highlights = advice(groqResult?.strengths);
+    const rawStrengths = highlights.length
+      ? highlights
       : buildFallbackStrengths(nlpResult, nlpResult.resume_skills, jobDescription);
     const strengths = normalizePoints(rawStrengths, 4);
 
-    const rawTips = groqResult.improvement_tips?.length
-      ? groqResult.improvement_tips
+    const tips = advice(groqResult?.improvement_tips);
+    const rawTips = tips.length
+      ? tips
       : nlpResult.ai_suggestions;
     const suggestions = normalizePoints(rawTips, 4);
 
@@ -121,8 +124,9 @@ router.post('/guest-scan', upload.single('file'), async (req, res) => {
       ai_suggestions: suggestions,
       strengths,
       score_breakdown: nlpResult.score_breakdown,
-      section_scores: groqResult.section_scores ?? null,
-      category: groqResult.resume_category ?? null,
+      cap_reasons: nlpResult.cap_reasons,
+      semantic_unavailable: nlpResult.semantic_unavailable,
+      category: groqResult?.resume_category ?? null,
       created_at: new Date().toISOString(),
     };
 
@@ -163,6 +167,7 @@ router.post('/guest-scan', upload.single('file'), async (req, res) => {
       preview: {
         score: analysisPayload.ats_score,
         experience: analysisPayload.experience,
+        semantic_unavailable: nlpResult.semantic_unavailable,
         keywordMatch,
         issues: issues.slice(0, 3),
       },

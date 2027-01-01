@@ -5,7 +5,9 @@ import { Lock, ArrowRight, CheckCircle2, AlertTriangle, Sparkles, RefreshCw, Zap
 const GuestPreviewCard = ({ previewData, onUnlock, onResetScan, isRestoring }) => {
     if (!previewData) return null;
 
-    const { score = 0, keywordMatch = null, issues = [] } = previewData;
+    const { score = 0, keywordMatch: rawMatch, issues = [] } = previewData;
+
+    const keywordMatch = Number.isFinite(rawMatch) && rawMatch >= 0 && rawMatch <= 100 ? rawMatch : null;
 
     const getScoreColor = (val) => {
         if (val >= 75) return 'text-emerald-600 bg-emerald-50 border-emerald-200';
@@ -55,6 +57,7 @@ const GuestPreviewCard = ({ previewData, onUnlock, onResetScan, isRestoring }) =
                 </div>
             </div>
 
+            {previewData.semantic_unavailable && <p role="alert">Partial score. Semantic matching was unavailable.</p>}
             {previewData.experience && (
                 <div className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
                     <strong>{previewData.experience.label}</strong> · {previewData.experience.reason}

@@ -3,8 +3,8 @@ import { motion } from 'framer-motion';
 import { Brain, Code, Users, Lightbulb, Loader2, AlertCircle, ChevronDown, X, Sparkles } from 'lucide-react';
 import { generateInterviewQuestions } from '../../services/api';
 
-const InterviewPrep = ({ resumeId, onClose }) => {
-    const [jobDescription, setJobDescription] = useState('');
+const InterviewPrep = ({ resumeId, onClose, jobDescription: initialTarget }) => {
+    const [jobDescription, setJobDescription] = useState(initialTarget || '');
     const [loading, setLoading] = useState(false);
     const [questions, setQuestions] = useState(null);
     const [error, setError] = useState(null);
@@ -22,8 +22,13 @@ const InterviewPrep = ({ resumeId, onClose }) => {
 
         try {
             const data = await generateInterviewQuestions(resumeId, jobDescription);
-            setQuestions(data);
-            setActiveTab('technical');
+            const categories = ['technical', 'behavioral', 'situational'];
+            const first = categories.find(key => data?.[key]?.length);
+            if (!first || !categories.every(key => data[key] == null || (Array.isArray(data[key]) &&
+                data[key].every(q => typeof q?.question === 'string' && q.question.trim())))) throw Error();
+            setQuestions({ ...data, preparation_tips: Array.isArray(data.preparation_tips) ? data.preparation_tips.filter(t => typeof t === 'string') : [] });
+            setExpandedQuestions(new Set());
+            setActiveTab(first);
         } catch (err) {
             setError(err.response?.data?.detail || 'Failed to generate interview questions');
         } finally {
@@ -197,7 +202,7 @@ const InterviewPrep = ({ resumeId, onClose }) => {
                                     return (
                                         <button
                                             key={tab.id}
-                                            onClick={() => setActiveTab(tab.id)}
+                                            onClick={() => { setActiveTab(tab.id); setExpandedQuestions(new Set()); }}
                                             className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${isActive
                                                 ? 'bg-white text-indigo-700 shadow-sm border border-slate-200/60'
                                                 : 'text-slate-600 hover:text-slate-900'

@@ -68,16 +68,39 @@ test('guest and saved scans use the same experience rule, independent of AI feed
   }), { 'Content-Type': 'application/json' });
   const edit = await previewEdit();
   assert.equal(edit.method, 'ats_rescore');
+  assert.equal(edit.saved_score, report.ats_score);
+  assert.equal(edit.saved_mode, 'targeted');
+  assert.equal(edit.baseline_mode, 'targeted');
   assert.equal(edit.old_score, report.ats_score);
   assert.deepEqual(await previewEdit(), edit);
   assert.equal(edit.delta, Number((edit.new_score - edit.old_score).toFixed(1)));
   assert.deepEqual(await savedResume(), saved);
+  const collection = getDatabase().collection('resumes');
+  await collection.updateOne({ id: resume_id }, { $set: {
+    job_description: '', ats_score: 86.3, analysis_result: { ...report, ats_score: 86.3 },
+  } });
+  const legacy = await previewEdit();
+  assert.equal(legacy.saved_score, 86.3);
+  assert.equal(legacy.saved_mode, 'missing_target');
+  assert.equal(legacy.baseline_mode, 'general');
+  assert.equal(legacy.delta, Number((legacy.new_score - legacy.old_score).toFixed(1)));
+  assert.equal((await savedResume()).ats_score, 86.3);
   await reanalyze('  5 years required  ');
   assert.equal((await savedResume()).job_description, '5 years required');
+  const unavailable = t.mock.method(embeddingService, 'generateEmbedding', async () => { throw Error('offline'); });
+  const failed = await fetch(url + '/simulate-improvement', {
+    method: 'POST', headers: { ...owner, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ resume_id, added_item: 'SQL' }),
+  });
+  assert.equal(failed.status, 503);
+  unavailable.mock.restore();
   await reanalyze('');
   const cleared = await savedResume();
   assert.equal(cleared.job_description, '');
   assert.equal(cleared.analysis_result.experience, null);
+  const explanation = await post('/explain-score', JSON.stringify({resume_id}), {'Content-Type':'application/json'});
+  assert.equal(explanation.score, cleared.ats_score);
+  assert.ok(!explanation.negative_factors.some(text => text.includes('semantic relevance')));
   assert.equal((await fetch(url + '/jobs?resumeId=sample')).status, 401);
 
   const history = url + '/resumes/owner';

@@ -188,7 +188,7 @@ const Overview = ({ userId, onUploadClick, onViewHistory }) => {
                                         ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
                                         : 'text-amber-700 bg-amber-50 border-amber-200'
                                         }`}>
-                                        {typeof item.ats_score === 'number' ? `${Math.round(item.ats_score)}/100` : 'Pending'}
+                                        {typeof item.ats_score === 'number' ? `${item.ats_score}/100` : 'Pending'}
                                     </span>
                                 </div>
                             </div>
