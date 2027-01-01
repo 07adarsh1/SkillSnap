@@ -91,12 +91,12 @@ const ResultsDashboard = ({ data: initialData, resumeId, jobDescription: initial
     };
 
     const scoreColor = getColor(safeScore);
-    const matchLabel = hasJobDescription ? getMatchLabel(safeScore) : 'General scan';
+    const matchLabel = data.experience?.pending ? 'Provisional score' : hasJobDescription ? getMatchLabel(safeScore) : 'General scan';
     const matchVariant = safeScore >= 80 ? 'success' : safeScore >= 60 ? 'warning' : 'danger';
 
     const breakdownLabels = {
         skills_alignment: safeMatchedSkills.length + safeMissingSkills.length ? 'Skills Alignment' : 'Recognized Resume Skills',
-        experience_duration: 'Experience Duration',
+        experience_duration: data.experience?.pending ? 'Experience Duration (pending)' : 'Experience Duration',
         semantic_relevance: 'Semantic Relevance (Cosine Similarity)',
         section_coverage: score_breakdown?.section_coverage?.work_history_optional ? 'Section Coverage (work history optional)' : 'Section Coverage',
         impact_evidence: 'Impact Evidence & Action Verbs',
@@ -438,6 +438,14 @@ const ResultsDashboard = ({ data: initialData, resumeId, jobDescription: initial
                 </div>
             )}
 
+            {data.feedback_source && (
+                <p className="text-xs text-slate-600">
+                    {data.feedback_source.strengths === 'resume_excerpts'
+                        ? 'AI selected excerpts from your resume. ' : 'Strengths come from the scoring rubric. '}
+                    {data.feedback_source.suggestions === 'ai_ranked'
+                        ? 'AI prioritized the rubric recommendations.' : 'Recommendations follow the scoring rubric.'}
+                </p>
+            )}
             {/* Strengths & Improvements */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <Card className="border-l-4 border-l-emerald-500 border-y-slate-200/80 border-r-slate-200/80 bg-white shadow-sm">

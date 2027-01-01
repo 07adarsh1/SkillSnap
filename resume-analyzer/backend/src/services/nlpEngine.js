@@ -126,7 +126,9 @@ export class NLPService {
     let score = 0.0;
 
     const emailPresent = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(text);
-    const phonePresent = /(\+?\d[\d\-\s]{8,}\d)/.test(text);
+    // Count digits, not separators. Never join dates across resume lines.
+    const withoutDates = text.replace(/\b(?:0?[1-9]|1[0-2])[-/](?:19|20)\d\d\s*[-–—]\s*(?:0?[1-9]|1[0-2])[-/](?:19|20)\d\d\b/g, ' ');
+    const phonePresent = /(?<!\d)(?:\+?\d[ \t().-]{0,3}){8,14}\d(?!\d)/.test(withoutDates);
     const bulletMatches = text.match(/(^\s*[-*•]|\n\s*[-*•])/gm) || [];
     const bulletCount = bulletMatches.length;
     const length = text.length;
@@ -193,7 +195,7 @@ export class NLPService {
     return items;
   }
 
-  async analyzeResumeVsJob(resumeText = '', jobDesc = '') {
+  async analyzeResumeVsJob(resumeText = '', jobDesc = '', cache = new Map()) {
     const { experience, duration, earlyCareer } = experienceRubric(resumeText, jobDesc);
     const original = resumeText;
     resumeText = uniqueLines(original);
@@ -211,8 +213,8 @@ export class NLPService {
     try {
       if (resumeText.trim() && jobDesc.trim()) {
         const [vecA, vecB] = await Promise.all([
-          embeddingService.generateEmbedding(resumeText),
-          embeddingService.generateEmbedding(jobDesc),
+          embeddingService.generateEmbedding(resumeText, cache),
+          embeddingService.generateEmbedding(jobDesc, cache),
         ]);
         semanticSimilarity = embeddingService.cosineSimilarity(vecA, vecB);
       }
@@ -258,7 +260,9 @@ export class NLPService {
     const capReasons = items.map(item => item.reason);
 
     const suggestions = [];
-    if (duration && duration.score < duration.max) {
+    if (duration?.pending) {
+      suggestions.push('Include start and end months and years under Work Experience so duration can be checked.');
+    } else if (duration && duration.score < duration.max) {
       suggestions.push('Show dates for relevant roles and internships. Include only work you actually completed.');
     }
     if (missingSkills.length > 0) {

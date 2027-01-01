@@ -60,10 +60,10 @@ export default function ResumeSimulator({ resume }) {
                             ) : Number.isFinite(result.saved) && result.saved !== result.old_score ? (
                                 <p>The saved score differs from the current calculation. The change below compares two fresh calculations.</p>
                             ) : null}
-                            <p>Recalculated baseline · {result.old_score}/100</p>
+                            <p>{result.experience_before?.pending ? 'Provisional baseline' : 'Recalculated baseline'} · {result.old_score}/100</p>
                             {result.experience_before && <p>{result.experience_before.reason} {result.experience_before.scoring_note}</p>}
                             {text.trim() && <>
-                                <p>With your edit · {result.new_score}/100</p>
+                                <p>{result.experience_after?.pending ? 'Provisional score with your edit' : 'With your edit'} · {result.new_score}/100</p>
                                 {result.experience_after?.scoring_note !== result.experience_before?.scoring_note &&
                                     <p>{result.experience_after?.reason} {result.experience_after?.scoring_note}</p>}
                                 <strong className="block">Change from baseline · {result.delta > 0 ? '+' : ''}{result.delta} points</strong>

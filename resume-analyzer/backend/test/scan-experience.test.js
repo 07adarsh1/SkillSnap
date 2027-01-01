@@ -14,7 +14,7 @@ import jobs from '../src/routes/jobs.js';
 
 test('guest and saved scans use the same experience rule, independent of AI feedback', async t => {
   t.mock.method(embeddingService, 'generateEmbedding', async () => [1, 0]);
-  t.mock.method(aiService, 'analyzeResume', async () => ({ experience_match: 'Strong' }));
+  const mockFeedback = t.mock.method(aiService, 'analyzeResume', async () => ({ experience_match: 'Strong' }));
   const firebase = admin.initializeApp({ projectId: 'demo-skillsnap' });
   t.after(() => firebase.delete());
   t.mock.method(admin.auth(), 'verifyIdToken', async token => {
@@ -58,6 +58,7 @@ test('guest and saved scans use the same experience rule, independent of AI feed
   assert.deepEqual(report.experience, preview.experience);
   assert.equal(report.experience_match, 'Below minimum');
   assert.equal(report.ats_score, preview.score);
+  assert.deepEqual(report.feedback_source, {strengths: "rubric", suggestions: "rubric"});
   assert.deepEqual(report.score_breakdown.experience_duration, {score: 2.5, max: 15});
   assert.match(preview.experience.scoring_note, /2.5 of 15/);
   const weightedExplanation = await post('/explain-score', JSON.stringify({resume_id}), {'Content-Type':'application/json'});
@@ -102,7 +103,15 @@ test('guest and saved scans use the same experience rule, independent of AI feed
   assert.equal(legacy.baseline_mode, 'general');
   assert.equal(legacy.delta, Number((legacy.new_score - legacy.old_score).toFixed(1)));
   assert.equal((await savedResume()).ats_score, 86.3);
-  await reanalyze('  5 years required  ');
+  mockFeedback.mock.restore();
+  const provider = t.mock.method(aiService, 'generateJson', async () => ({
+    strengths: ['React Engineer Jul 2025 - Dec 2025', 'Managed 100 engineers.'], priority: [0], ats_score: 100,
+  }));
+  const ranked = await reanalyze('  5 years required  ');
+  assert.deepEqual(ranked.feedback_source, {strengths: 'resume_excerpts', suggestions: 'ai_ranked'});
+  assert.deepEqual(ranked.strengths, ['React Engineer Jul 2025 - Dec 2025']);
+  assert.notEqual(ranked.ats_score, 100);
+  provider.mock.restore();
   assert.equal((await savedResume()).job_description, '5 years required');
   const unavailable = t.mock.method(embeddingService, 'generateEmbedding', async () => { throw Error('offline'); });
   const failed = await fetch(url + '/simulate-improvement', {
