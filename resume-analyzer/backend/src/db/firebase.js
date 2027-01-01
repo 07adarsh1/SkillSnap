@@ -30,7 +30,8 @@ function matchesQuery(doc, query) {
   for (const [key, value] of Object.entries(query)) {
     if (key === '$or') {
       if (!Array.isArray(value)) return false;
-      return value.some((cond) => matchesQuery(doc, cond));
+      if (!value.some((cond) => matchesQuery(doc, cond))) return false;
+      continue;
     }
     if (doc[key] !== value) return false;
   }

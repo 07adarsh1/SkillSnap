@@ -1,11 +1,10 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Sparkles, Building2, FileText, ArrowRight, Download, CheckCircle2, AlertCircle, X } from 'lucide-react';
+import { Sparkles, Building2, FileText, Download, CheckCircle2, AlertCircle, X } from 'lucide-react';
 import { optimizeResume } from '../../services/api';
-import { Badge } from '../ui/Badge';
 
-const ResumeOptimizer = ({ resumeId, onClose }) => {
-    const [jobDescription, setJobDescription] = useState('');
+const ResumeOptimizer = ({ resumeId, onClose, jobDescription: initialTarget = '' }) => {
+    const [jobDescription, setJobDescription] = useState(initialTarget || '');
     const [companyName, setCompanyName] = useState('');
     const [loading, setLoading] = useState(false);
     const [result, setResult] = useState(null);
@@ -22,6 +21,10 @@ const ResumeOptimizer = ({ resumeId, onClose }) => {
 
         try {
             const data = await optimizeResume(resumeId, jobDescription, companyName);
+            if (data?.demo) return setError('Upload your own resume to use the optimizer.');
+            if (data?.source_verified !== true || !data.resume_text?.trim()) {
+                return setError('Could not confirm the source text. Please try again later.');
+            }
             setResult(data);
         } catch (err) {
             setError(err.response?.data?.detail || 'Failed to optimize resume');
@@ -31,28 +34,8 @@ const ResumeOptimizer = ({ resumeId, onClose }) => {
     };
 
     const downloadOptimized = () => {
-        if (!result) return;
-        const skillsList = Array.isArray(result.optimized_skills) ? result.optimized_skills.join(', ') : (result.optimized_skills || '');
-        const experienceList = Array.isArray(result.optimized_experience) 
-            ? result.optimized_experience.map((exp, i) => `\n${i + 1}. ${exp.optimized || exp.original || ''}\n   (Reason: ${exp.reason || 'ATS optimization'})\n`).join('\n')
-            : '';
-
-        const content = `
-OPTIMIZED PROFESSIONAL SUMMARY:
-${result.optimized_summary || ''}
-
-OPTIMIZED SKILLS:
-${skillsList}
-
-OPTIMIZED EXPERIENCE:
-${experienceList}
-
-CHANGES EXPLANATION:
-${result.changes_explanation || ''}
-
-Expected ATS Improvement: +${result.ats_improvement_score || 15} points
-        `.trim();
-
+        if (!result?.source_verified) return;
+        const content = result.resume_text;
         const blob = new Blob([content], { type: 'text/plain' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -79,7 +62,7 @@ Expected ATS Improvement: +${result.ats_improvement_score || 15} points
                             </div>
                             <div>
                                 <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">AI Resume Optimizer</h2>
-                                <p className="text-xs text-slate-500">Tailor your resume for specific companies with Groq LPU inference</p>
+                                <p className="text-xs text-slate-500">Prioritize existing skills and highlight relevant text from your resume.</p>
                             </div>
                         </div>
                         <button
@@ -141,61 +124,22 @@ Expected ATS Improvement: +${result.ats_improvement_score || 15} points
                         </div>
                     ) : (
                         <div className="space-y-6">
-                            {/* Success Banner */}
-                            <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center gap-3">
-                                <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
-                                <div>
-                                    <p className="text-xs font-bold text-emerald-900">Optimization Complete!</p>
-                                    <p className="text-xs text-emerald-700">Estimated ATS score increase: +{result.ats_improvement_score} points</p>
-                                </div>
+                            <div className="flex gap-3 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-900">
+                                <CheckCircle2 className="w-5 h-5 shrink-0" />
+                                {result.reordered
+                                    ? 'Skills reordered for this role. Review the extracted text before downloading.'
+                                    : 'Your text is unchanged. No skills were reordered.'}
                             </div>
-
-                            {/* Summary */}
-                            <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 space-y-2">
-                                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
-                                    <Sparkles className="w-3.5 h-3.5 text-indigo-600" /> Optimized Professional Summary
-                                </h3>
-                                <p className="text-xs text-slate-700 leading-relaxed">{result.optimized_summary}</p>
-                            </div>
-
-                            {/* Skills */}
-                            {(result.optimized_skills || []).length > 0 && (
-                                <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 space-y-2">
-                                    <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Recommended Skills Alignment</h3>
-                                    <div className="flex flex-wrap gap-1.5">
-                                        {(result.optimized_skills || []).map((skill, i) => (
-                                            <Badge key={i} variant="primary">
-                                                {skill}
-                                            </Badge>
-                                        ))}
-                                    </div>
-                                </div>
+                            {result.highlighted_lines?.length > 0 && (
+                                <section>
+                                    <h3 className="font-semibold text-sm">Relevant skills and excerpts</h3>
+                                    <ul className="list-disc pl-5 text-sm break-words">
+                                        {result.highlighted_lines.map((line, i) => <li key={i}>{line}</li>)}
+                                    </ul>
+                                </section>
                             )}
-
-                            {/* Experience */}
-                            {(result.optimized_experience || []).length > 0 && (
-                                <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 space-y-3">
-                                    <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Experience Bullet Transformations</h3>
-                                    <div className="space-y-3">
-                                        {(result.optimized_experience || []).map((exp, i) => (
-                                            <div key={i} className="text-xs space-y-1 pb-3 border-b border-slate-200/60 last:border-0 last:pb-0">
-                                                {exp.original && <p className="text-slate-400 line-through">{exp.original}</p>}
-                                                <p className="text-emerald-700 font-semibold flex items-start gap-1">
-                                                    <ArrowRight className="w-3.5 h-3.5 text-emerald-600 mt-0.5 shrink-0" />
-                                                    <span>{exp.optimized || exp.bullet || ''}</span>
-                                                </p>
-                                                {exp.reason && <p className="text-[11px] text-slate-500 italic pl-4.5">{exp.reason}</p>}
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Explanation */}
-                            <div className="bg-indigo-50/60 border border-indigo-100 rounded-2xl p-4">
-                                <h3 className="text-xs font-bold text-indigo-900 uppercase tracking-wider mb-1">AI Rationale</h3>
-                                <p className="text-xs text-slate-700 leading-relaxed">{result.changes_explanation}</p>
-                            </div>
+                            <h3 className="font-semibold text-sm">Plain text download preview</h3>
+                            <pre className="whitespace-pre-wrap break-words text-sm font-sans bg-slate-50 rounded-xl p-4">{result.resume_text}</pre>
 
                             {/* Actions */}
                             <div className="flex flex-col sm:flex-row gap-3 pt-2">
@@ -204,7 +148,7 @@ Expected ATS Improvement: +${result.ats_improvement_score || 15} points
                                     className="flex-1 py-2.5 px-4 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white font-bold text-xs rounded-xl shadow-md shadow-indigo-500/20 flex items-center justify-center gap-2 cursor-pointer"
                                 >
                                     <Download className="w-3.5 h-3.5" />
-                                    Download Optimized Content
+                                    Download Text
                                 </button>
                                 <button
                                     onClick={() => setResult(null)}

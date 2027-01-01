@@ -1,3 +1,7 @@
+import admin from 'firebase-admin';
+import advanced from '../src/routes/advancedFeatures.js';
+import ai from '../src/routes/aiRoutes.js';
+import { getDatabase } from '../src/db/firebase.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
@@ -11,21 +15,30 @@ import jobs from '../src/routes/jobs.js';
 test('guest and saved scans use the same experience rule, independent of AI feedback', async t => {
   t.mock.method(embeddingService, 'generateEmbedding', async () => [1, 0]);
   t.mock.method(aiService, 'analyzeResume', async () => ({ experience_match: 'Strong' }));
+  const firebase = admin.initializeApp({ projectId: 'demo-skillsnap' });
+  t.after(() => firebase.delete());
+  t.mock.method(admin.auth(), 'verifyIdToken', async token => {
+    if (!['owner', 'other'].includes(token)) throw new Error('Invalid token');
+    return { uid: token };
+  });
+  const owner = { Authorization: 'Bearer owner' };
+  const other = { Authorization: 'Bearer other' };
   const app = express();
   app.use(express.json());
   app.use('/ats', guest);
   app.use('/jobs', jobs);
-  app.use(resumes);
+  app.use(resumes, advanced, ai);
   const server = app.listen(0, '127.0.0.1');
   t.after(() => server.close());
   await once(server, 'listening');
   const url = 'http://127.0.0.1:' + server.address().port;
   const job = 'Required: 3 years of experience building React applications.';
   const form = new FormData();
-  form.append('file', new Blob(['EXPERIENCE\nReact Engineer Jul 2025 - Dec 2025\nSkills\nReact']), 'resume.txt');
+  form.append('file', new Blob(['EXPERIENCE\nReact Engineer Jul 2025 - Dec 2025\nSkills\nPython, React']), 'resume.txt');
   form.append('job_description', job);
+  form.append('user_id', 'other');
   const post = async (path, body, headers = {}) => {
-    const res = await fetch(url + path, { method: 'POST', body, headers });
+    const res = await fetch(url + path, { method: 'POST', body, headers: path.startsWith('/ats/') ? headers : {...owner, ...headers} });
     assert.equal(res.status, 200);
     return res.json();
   };
@@ -39,7 +52,7 @@ test('guest and saved scans use the same experience rule, independent of AI feed
   assert.equal(report.experience_match, 'Below minimum');
   assert.equal(report.ats_score, preview.score);
   const savedResume = async () => {
-    const list = await (await fetch(url + '/resumes/anonymous')).json();
+    const list = await (await fetch(url + '/resumes/owner', { headers: owner })).json();
     return list.find(item => item.id === resume_id);
   };
   const saved = await savedResume();
@@ -54,4 +67,29 @@ test('guest and saved scans use the same experience rule, independent of AI feed
   assert.equal(cleared.job_description, '');
   assert.equal(cleared.analysis_result.experience, null);
   assert.equal((await fetch(url + '/jobs?resumeId=sample')).status, 401);
+
+  const history = url + '/resumes/owner';
+  assert.equal((await fetch(history)).status, 401);
+  assert.equal((await fetch(history, { headers: { Authorization: 'Bearer invalid' } })).status, 401);
+  assert.equal((await fetch(history, { headers: other })).status, 403);
+  const versions = url + '/resume-versions/' + resume_id;
+  assert.equal((await fetch(versions, { headers: other })).status, 404);
+  const remove = headers => fetch(url + '/resumes/' + resume_id, { method: 'DELETE', headers });
+  assert.equal((await remove(other)).status, 404);
+  const body = JSON.stringify({ resume_id, job_description: job, added_item: 'React' });
+  const json = { 'Content-Type': 'application/json' };
+  for (const path of ['analyze-resume', 'optimize-resume', 'compare-versions', 'interview-questions',
+    'explain-score', 'quality-check', 'resume-quality-check', 'ats-heatmap', 'job-match', 'simulate-improvement']) {
+    const response = await fetch(url + '/' + path, { method: 'POST', body, headers: {...json, ...other} });
+    assert.equal(response.status, 404, path);
+  }
+  t.mock.method(aiService, 'generateJson', async () => ({ optimized_summary: '3+ years', priority: [2] }));
+  const result = await post('/optimize-resume', body, json);
+  assert.equal(result.source_verified, true);
+  assert.equal(result.resume_text, saved.content_text.replace("Python, React", "React, Python"));
+  await getDatabase().collection('resumes').insertOne({ id: 'foreign', parent_resume_id: resume_id, user_id: 'other' });
+  const list = await (await fetch(versions, { headers: owner })).json();
+  assert.equal(list.total_versions, 2);
+  assert.equal(list.versions[1].id, result.optimized_resume_id);
+  assert.equal((await remove(owner)).status, 200);
 });
