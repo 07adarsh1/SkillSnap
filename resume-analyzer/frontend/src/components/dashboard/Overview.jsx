@@ -1,17 +1,18 @@
-import React, { useEffect, useMemo, useState, useCallback } from 'react';
-import { FileText, Award, Briefcase, Clock, ArrowUpRight, Plus, Loader2, Sparkles } from 'lucide-react';
+import React from 'react';
+import { FileText, Award, Briefcase, Clock, Plus, Loader2 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { AreaChart, Area, ResponsiveContainer, XAxis, YAxis, Tooltip } from 'recharts';
 import JobReadinessGauge from './JobReadinessGauge';
-import ATSHeatmap from './ATSHeatmap';
+import { useReports } from './useReports';
 import ResumeSimulator from './ResumeSimulator';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 import { Button } from '../ui/Button';
-import { getUserAnalysisHistory } from '../../services/api';
+
 
 const Overview = ({ userId, onUploadClick, onViewHistory }) => {
-    const [history, setHistory] = useState([]);
-    const [loadingHistory, setLoadingHistory] = useState(false);
+    const { history, reports: analyzedItems, average: averageScore, best, loading: loadingHistory, error } = useReports(userId);
+    if (error) return <p role="alert">{error}</p>;
+    if (loadingHistory) return <p role="status">Loading overview…</p>;
 
     const formatTimeAgo = (inputDate) => {
         const date = new Date(inputDate);
@@ -24,72 +25,22 @@ const Overview = ({ userId, onUploadClick, onViewHistory }) => {
         return `${Math.floor(seconds / 86400)}d ago`;
     };
 
-    const fetchHistory = useCallback(async () => {
-        if (!userId) {
-            setHistory([]);
-            return;
-        }
-
-        setLoadingHistory(true);
-        try {
-            const data = await getUserAnalysisHistory(userId);
-            const normalized = Array.isArray(data) ? data : [];
-            const sorted = [...normalized].sort(
-                (a, b) => new Date(b.uploaded_at).getTime() - new Date(a.uploaded_at).getTime()
-            );
-            setHistory(sorted);
-        } catch (error) {
-            console.error('Failed to load overview history', error);
-            setHistory([]);
-        } finally {
-            setLoadingHistory(false);
-        }
-    }, [userId]);
-
-    useEffect(() => {
-        fetchHistory();
-    }, [fetchHistory]);
-
-    useEffect(() => {
-        if (!userId) return;
-        const timer = setInterval(fetchHistory, 30000);
-        return () => clearInterval(timer);
-    }, [userId, fetchHistory]);
-
-    const analyzedItems = useMemo(
-        () => history.filter((item) => item.analysis_result && typeof item.ats_score === 'number'),
-        [history]
-    );
-
-    const averageScore = useMemo(() => {
-        if (analyzedItems.length === 0) return 0;
-        const total = analyzedItems.reduce((sum, item) => sum + (item.ats_score || 0), 0);
-        return Math.round(total / analyzedItems.length);
-    }, [analyzedItems]);
-
-    const bestMatch = useMemo(() => {
-        if (analyzedItems.length === 0) return null;
-        return analyzedItems.reduce((best, item) => (item.ats_score > best.ats_score ? item : best), analyzedItems[0]);
-    }, [analyzedItems]);
-
-    const lastAnalyzed = history[0] || null;
-
-    const chartData = useMemo(() => {
-        const trendSource = [...analyzedItems].slice(0, 7).reverse();
-        return trendSource.map((item, index) => ({
-            name: item.filename ? `R${index + 1}` : `R${index + 1}`,
-            score: Math.round(item.ats_score || 0),
-        }));
-    }, [analyzedItems]);
+    const lastAnalyzed = analyzedItems[0];
+    const bestMatch = analyzedItems.find(item => item.ats_score === best);
+    const chartData = analyzedItems.slice(0, 7).reverse().map(item => ({
+        name: item.time == null ? item.filename : new Date(item.time).toLocaleDateString(),
+        score: item.ats_score,
+        filename: item.filename,
+    }));
 
     const stats = [
         {
-            label: 'Total Resumes',
+            label: 'Recent uploads',
             value: String(history.length),
             change: `${history.filter((item) => {
                 const t = new Date(item.uploaded_at).getTime();
                 return Number.isFinite(t) && Date.now() - t <= 7 * 24 * 60 * 60 * 1000;
-            }).length} this week`,
+            }).length} in last 7 days`,
             icon: FileText,
             color: 'indigo',
         },
@@ -101,16 +52,16 @@ const Overview = ({ userId, onUploadClick, onViewHistory }) => {
             color: 'emerald',
         },
         {
-            label: 'Best Job Match',
-            value: bestMatch ? `${Math.round(bestMatch.ats_score)}/100` : '--',
+            label: 'Highest ATS score',
+            value: bestMatch ? `${best}/100` : '--',
             change: bestMatch?.filename || 'Upload and analyze to start',
             icon: Briefcase,
             color: 'violet',
         },
         {
             label: 'Last Analysis',
-            value: lastAnalyzed ? formatTimeAgo(lastAnalyzed.uploaded_at) : '--',
-            change: lastAnalyzed?.filename || 'No uploads yet',
+            value: lastAnalyzed?.time != null ? formatTimeAgo(lastAnalyzed.time) : '--',
+            change: lastAnalyzed?.filename || 'No analyses yet',
             icon: Clock,
             color: 'amber',
         },
@@ -122,7 +73,7 @@ const Overview = ({ userId, onUploadClick, onViewHistory }) => {
             <Card className="flex flex-col md:flex-row justify-between items-start md:items-center p-6 bg-white border border-slate-200/80 shadow-sm rounded-3xl gap-4">
                 <div>
                     <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight mb-1">Welcome back</h2>
-                    <p className="text-xs sm:text-sm text-slate-500">Here is your AI resume analysis & ATS performance overview.</p>
+                    <p className="text-xs sm:text-sm text-slate-500">Latest analysis per resume across up to 50 recent uploads.</p>
                 </div>
                 <Button
                     onClick={onUploadClick}
@@ -153,11 +104,6 @@ const Overview = ({ userId, onUploadClick, onViewHistory }) => {
                                 } shadow-sm`}>
                                     <stat.icon className="w-5 h-5" />
                                 </div>
-                                {index === 1 && (
-                                    <span className="text-xs font-bold px-2 py-0.5 bg-emerald-50 text-emerald-700 rounded-full flex items-center gap-1 border border-emerald-200">
-                                        <ArrowUpRight className="w-3 h-3" /> 12%
-                                    </span>
-                                )}
                             </div>
                             <div>
                                 <h3 className="text-2xl sm:text-3xl font-black text-slate-900 mb-0.5 tracking-tight">{stat.value}</h3>
@@ -174,17 +120,17 @@ const Overview = ({ userId, onUploadClick, onViewHistory }) => {
                 {/* Job Readiness Gauge */}
                 <Card className="bg-white border-slate-200/80 shadow-sm rounded-3xl">
                     <CardHeader className="pb-2 border-b border-slate-100">
-                        <CardTitle className="text-base text-slate-900">Job Readiness</CardTitle>
+                        <CardTitle className="text-base text-slate-900">Latest ATS score</CardTitle>
                     </CardHeader>
                     <div className="p-6 pt-4 flex justify-center">
-                        <JobReadinessGauge score={75} />
+                        <JobReadinessGauge report={lastAnalyzed} />
                     </div>
                 </Card>
 
                 {/* Score Trend Chart */}
                 <Card className="lg:col-span-2 bg-white border-slate-200/80 shadow-sm rounded-3xl">
                     <CardHeader className="pb-2 border-b border-slate-100">
-                        <CardTitle className="text-base text-slate-900">Score Improvement Trend</CardTitle>
+                        <CardTitle className="text-base text-slate-900">Recent ATS scores</CardTitle>
                     </CardHeader>
                     <div className="p-6 pt-4 h-56 sm:h-64 w-full">
                         {chartData.length === 0 ? (
@@ -202,11 +148,11 @@ const Overview = ({ userId, onUploadClick, onViewHistory }) => {
                                     </defs>
                                     <XAxis dataKey="name" stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} />
                                     <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} domain={[0, 100]} />
-                                    <Tooltip
+                                    <Tooltip labelFormatter={(label, items) => items?.[0]?.payload?.filename || label}
                                         contentStyle={{ backgroundColor: '#ffffff', borderColor: '#e2e8f0', color: '#0f172a', borderRadius: '0.75rem', boxShadow: '0 4px 20px rgba(0,0,0,0.08)' }}
                                         itemStyle={{ color: '#4F46E5', fontWeight: 'bold' }}
                                     />
-                                    <Area type="monotone" dataKey="score" stroke="#4F46E5" strokeWidth={3} fillOpacity={1} fill="url(#colorScore)" />
+                                    <Area dot={{ r: 3 }} type="monotone" dataKey="score" stroke="#4F46E5" strokeWidth={3} fillOpacity={1} fill="url(#colorScore)" />
                                 </AreaChart>
                             </ResponsiveContainer>
                         )}
@@ -214,13 +160,8 @@ const Overview = ({ userId, onUploadClick, onViewHistory }) => {
                 </Card>
             </div>
 
-            {/* ATS Heatmap */}
-            <ATSHeatmap />
+            <ResumeSimulator key={lastAnalyzed?.analysis_result?.id ?? lastAnalyzed?.id} resume={lastAnalyzed} />
 
-            {/* Resume Simulator */}
-            <ResumeSimulator />
-
-            {/* Recent Activity */}
             <Card className="bg-white border-slate-200/80 shadow-sm rounded-3xl">
                 <CardHeader className="pb-3 border-b border-slate-100">
                     <CardTitle className="text-base text-slate-900">Recent Activity</CardTitle>

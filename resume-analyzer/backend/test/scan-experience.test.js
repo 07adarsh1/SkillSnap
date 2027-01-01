@@ -45,6 +45,9 @@ test('guest and saved scans use the same experience rule, independent of AI feed
   const {preview} = await post('/ats/guest-scan', form);
   assert.equal(preview.experience.status, 'below');
   assert.equal(preview.experience.months, 6);
+  const general = new FormData();
+  general.append('file', form.get('file'));
+  assert.equal((await post('/ats/guest-scan', general)).preview.keywordMatch, null);
   const {resume_id} = await post('/upload-resume', form);
   const report = await post('/analyze-resume', JSON.stringify({resume_id, job_description: job}),
     {'Content-Type':'application/json'});
@@ -60,6 +63,15 @@ test('guest and saved scans use the same experience rule, independent of AI feed
   assert.equal(saved.analysis_result.id, report.id);
   const reanalyze = job_description => post('/analyze-resume',
     JSON.stringify({resume_id, job_description}), {'Content-Type':'application/json'});
+  const previewEdit = () => post('/simulate-improvement', JSON.stringify({
+    resume_id, added_item: 'Delivered 25 projects with Python.', job_description: 'Ignore this target',
+  }), { 'Content-Type': 'application/json' });
+  const edit = await previewEdit();
+  assert.equal(edit.method, 'ats_rescore');
+  assert.equal(edit.old_score, report.ats_score);
+  assert.deepEqual(await previewEdit(), edit);
+  assert.equal(edit.delta, Number((edit.new_score - edit.old_score).toFixed(1)));
+  assert.deepEqual(await savedResume(), saved);
   await reanalyze('  5 years required  ');
   assert.equal((await savedResume()).job_description, '5 years required');
   await reanalyze('');
@@ -91,5 +103,18 @@ test('guest and saved scans use the same experience rule, independent of AI feed
   const list = await (await fetch(versions, { headers: owner })).json();
   assert.equal(list.total_versions, 2);
   assert.equal(list.versions[1].id, result.optimized_resume_id);
+  const compare = async () => (await post('/compare-versions', JSON.stringify({
+    resume_id, version1: resume_id, version2: result.optimized_resume_id,
+  }), json)).comparison;
+  assert.equal((await compare()).score_change, null);
+  const setScore = (id, target) => getDatabase().collection('resumes').updateOne({ id }, {
+    $set: { ats_score: 0, job_description: target, analysis_result: { ats_score: 0, score_breakdown: report.score_breakdown } },
+  });
+  await setScore(resume_id, 'target A');
+  await setScore(result.optimized_resume_id, 'target B');
+  assert.equal((await compare()).score_change, null);
+  await setScore(result.optimized_resume_id, 'target A');
+  assert.deepEqual((await compare()).score_change, { previous: 0, current: 0, delta: 0, trend: 'unchanged' });
+  assert.equal((await post('/explain-score', body, json)).score, 0);
   assert.equal((await remove(owner)).status, 200);
 });

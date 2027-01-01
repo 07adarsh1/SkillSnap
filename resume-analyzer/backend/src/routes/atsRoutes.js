@@ -121,13 +121,8 @@ router.post('/guest-scan', upload.single('file'), async (req, res) => {
       ai_suggestions: suggestions,
       strengths,
       score_breakdown: nlpResult.score_breakdown,
-      section_scores: groqResult.section_scores || {
-        education: Math.round(nlpResult.ats_score * 0.9),
-        experience: Math.round(nlpResult.ats_score),
-        projects: Math.round(nlpResult.ats_score * 0.95),
-        skills: Math.round(nlpResult.ats_score * 1.05),
-      },
-      category: groqResult.resume_category || 'Experienced',
+      section_scores: groqResult.section_scores ?? null,
+      category: groqResult.resume_category ?? null,
       created_at: new Date().toISOString(),
     };
 
@@ -154,7 +149,7 @@ router.post('/guest-scan', upload.single('file'), async (req, res) => {
     const totalSkills = (analysisPayload.matched_skills?.length || 0) + (analysisPayload.missing_skills?.length || 0);
     const keywordMatch = totalSkills > 0
       ? Math.round(((analysisPayload.matched_skills?.length || 0) / totalSkills) * 100)
-      : (analysisPayload.semantic_similarity ? Math.round(analysisPayload.semantic_similarity * 100) : Math.round(analysisPayload.ats_score * 0.9));
+      : null;
 
     const issues = [];
     if (analysisPayload.missing_skills?.length > 0) {
@@ -163,10 +158,6 @@ router.post('/guest-scan', upload.single('file'), async (req, res) => {
     if (suggestions.length > 0) {
       suggestions.slice(0, 2).forEach((s) => issues.push(s));
     }
-    if (issues.length === 0) {
-      issues.push('Resume formatting and section structure can be optimized for higher parsing confidence.');
-    }
-
     return res.json({
       scanId,
       preview: {
@@ -256,7 +247,7 @@ router.post('/claim-scan', requireAuth, async (req, res) => {
       job_description: scan.job_description || '',
       analysis_result: scan.analysis_result,
       last_analysis: scan.analysis_result,
-      ats_score: scan.analysis_result?.ats_score || 0,
+      ats_score: scan.analysis_result?.ats_score ?? null,
       uploaded_at: new Date().toISOString(),
       version: 1,
       claimed_from_scan_id: scan.scanId || scan.id,

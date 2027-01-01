@@ -56,11 +56,12 @@ const VersionControl = ({ resumeId, onClose }) => {
         const newSelected = [...selectedVersions];
         newSelected[slot] = versionNum;
         setSelectedVersions(newSelected);
+        setComparison(null);
     };
 
     const chartData = versions.map(v => ({
         version: `v${v.version}`,
-        score: v.ats_score || 0,
+        score: v.ats_score ?? null,
         date: new Date(v.uploaded_at).toLocaleDateString()
     }));
 
@@ -158,7 +159,7 @@ const VersionControl = ({ resumeId, onClose }) => {
                             </CardHeader>
                             <CardContent className="pt-4 space-y-2.5 max-h-[260px] overflow-y-auto custom-scrollbar">
                                 {versions.map((v) => (
-                                    <div key={v.version} className="p-3 rounded-2xl bg-slate-50 border border-slate-200/70 flex items-center justify-between hover:border-indigo-200 transition-colors">
+                                    <div key={v.id} className="p-3 rounded-2xl bg-slate-50 border border-slate-200/70 flex items-center justify-between hover:border-indigo-200 transition-colors">
                                         <div className="flex items-center gap-2.5">
                                             <Badge variant="primary" size="sm">v{v.version}</Badge>
                                             <div>
@@ -167,7 +168,7 @@ const VersionControl = ({ resumeId, onClose }) => {
                                                 </p>
                                             </div>
                                         </div>
-                                        <span className="text-xs font-black font-mono text-slate-900">{v.ats_score || 0}/100</span>
+                                        <span className="text-xs font-black font-mono text-slate-900">{v.ats_score == null ? 'Unscored' : v.ats_score + '/100'}</span>
                                     </div>
                                 ))}
                             </CardContent>
@@ -181,28 +182,28 @@ const VersionControl = ({ resumeId, onClose }) => {
                             <div className="flex flex-col sm:flex-row items-center gap-3">
                                 <select
                                     className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 outline-none w-full sm:w-auto"
-                                    value={selectedVersions[0] || ''}
-                                    onChange={(e) => selectVersion(Number(e.target.value), 0)}
+                                    disabled={comparing} value={selectedVersions[0] || ''}
+                                    onChange={(e) => selectVersion(e.target.value, 0)}
                                 >
                                     <option value="">Select Base Version</option>
                                     {versions.map(v => (
-                                        <option key={v.version} value={v.version}>v{v.version} ({v.ats_score} pts)</option>
+                                        <option key={v.id} value={v.id}>v{v.version} · {v.filename} ({v.ats_score == null ? 'Unscored' : v.ats_score + ' pts'})</option>
                                     ))}
                                 </select>
                                 <span className="text-xs text-slate-400 font-bold">vs</span>
                                 <select
                                     className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 outline-none w-full sm:w-auto"
-                                    value={selectedVersions[1] || ''}
-                                    onChange={(e) => selectVersion(Number(e.target.value), 1)}
+                                    disabled={comparing} value={selectedVersions[1] || ''}
+                                    onChange={(e) => selectVersion(e.target.value, 1)}
                                 >
                                     <option value="">Select Target Version</option>
                                     {versions.map(v => (
-                                        <option key={v.version} value={v.version}>v{v.version} ({v.ats_score} pts)</option>
+                                        <option key={v.id} value={v.id}>v{v.version} · {v.filename} ({v.ats_score == null ? 'Unscored' : v.ats_score + ' pts'})</option>
                                     ))}
                                 </select>
                                 <button
                                     onClick={handleCompare}
-                                    disabled={comparing || !selectedVersions[0] || !selectedVersions[1]}
+                                    disabled={comparing || selectedVersions[0] === selectedVersions[1] || !selectedVersions[0] || !selectedVersions[1]}
                                     className="px-5 py-2 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white font-bold text-xs rounded-xl shadow-sm disabled:opacity-50 cursor-pointer"
                                 >
                                     {comparing ? 'Comparing...' : 'Run Version Diff'}
@@ -216,11 +217,12 @@ const VersionControl = ({ resumeId, onClose }) => {
                                     animate={{ opacity: 1, y: 0 }}
                                     className="mt-6 pt-4 border-t border-slate-200 space-y-4"
                                 >
+                                    {!comparison.score_change && <p>Analyze both versions against the same target to compare scores.</p>}
                                     {comparison.score_change && (
                                         <div className="p-4 bg-white border border-slate-200 rounded-2xl flex items-center justify-between">
                                             <div className="flex items-center gap-3">
                                                 <div className={`p-2.5 rounded-xl ${comparison.score_change.trend === 'improved' ? 'bg-emerald-50 text-emerald-600' : 'bg-amber-50 text-amber-600'}`}>
-                                                    {comparison.score_change.trend === 'improved' ? <TrendingUp className="w-5 h-5" /> : <TrendingDown className="w-5 h-5" />}
+                                                    {comparison.score_change.trend === 'unchanged' ? '=' : comparison.score_change.trend === 'improved' ? <TrendingUp className="w-5 h-5" /> : <TrendingDown className="w-5 h-5" />}
                                                 </div>
                                                 <div>
                                                     <h4 className="text-xs font-bold text-slate-900">Score Delta: {comparison.score_change.previous} → {comparison.score_change.current} pts</h4>

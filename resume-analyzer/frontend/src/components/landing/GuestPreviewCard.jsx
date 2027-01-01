@@ -5,7 +5,7 @@ import { Lock, ArrowRight, CheckCircle2, AlertTriangle, Sparkles, RefreshCw, Zap
 const GuestPreviewCard = ({ previewData, onUnlock, onResetScan, isRestoring }) => {
     if (!previewData) return null;
 
-    const { score = 0, keywordMatch = 0, issues = [] } = previewData;
+    const { score = 0, keywordMatch = null, issues = [] } = previewData;
 
     const getScoreColor = (val) => {
         if (val >= 75) return 'text-emerald-600 bg-emerald-50 border-emerald-200';
@@ -68,16 +68,16 @@ const GuestPreviewCard = ({ previewData, onUnlock, onResetScan, isRestoring }) =
                         <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
                             <Zap className="w-3.5 h-3.5 text-amber-500" /> Keyword Alignment
                         </span>
-                        <span className="text-xs font-extrabold text-slate-900">{keywordMatch}%</span>
+                        <span className="text-xs font-extrabold text-slate-900">{keywordMatch == null ? 'Unavailable' : keywordMatch + '%'}</span>
                     </div>
                     <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
                         <div
                             className="bg-gradient-to-r from-indigo-500 to-violet-600 h-full rounded-full transition-all duration-700"
-                            style={{ width: `${Math.min(100, Math.max(5, keywordMatch))}%` }}
+                            style={{ width: `${Math.min(100, Math.max(0, keywordMatch))}%` }}
                         />
                     </div>
                     <p className="text-[11px] text-slate-500">
-                        {keywordMatch >= 70 ? 'Good keyword distribution' : 'Critical industry keywords missing'}
+                        {keywordMatch == null ? 'No target skills detected.' : 'Share of detected job skills found in the resume.'}
                     </p>
                 </div>
 
@@ -86,10 +86,10 @@ const GuestPreviewCard = ({ previewData, onUnlock, onResetScan, isRestoring }) =
                         <ShieldAlert className="w-3.5 h-3.5 text-rose-500" /> Action Items Identified
                     </span>
                     <div className="text-xl font-black text-slate-900">
-                        {issues.length > 0 ? `${issues.length}+ High Impact Gaps` : '3 Recommendations'}
+                        {issues.length}
                     </div>
                     <p className="text-[11px] text-slate-500">
-                        Fixing these will significantly improve recruiter discovery.
+                        Suggestions shown in this preview.
                     </p>
                 </div>
             </div>

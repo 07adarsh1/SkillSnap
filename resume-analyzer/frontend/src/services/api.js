@@ -93,12 +93,10 @@ export const matchJob = async (resumeId, jobDescription) => {
     return response.data;
 };
 
-export const simulateImprovement = async (resumeId, addedItem, itemType, jobDescription = '') => {
+export const simulateImprovement = async (resumeId, addedItem) => {
     const response = await api.post('/simulate-improvement', {
         resume_id: resumeId,
-        added_item: addedItem,
-        item_type: itemType,
-        job_description: jobDescription
+        added_item: addedItem
     });
     return response.data;
 };

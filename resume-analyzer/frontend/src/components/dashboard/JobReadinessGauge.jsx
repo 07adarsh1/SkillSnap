@@ -1,8 +1,11 @@
 import React from 'react';
-import { motion } from 'framer-motion';
+
 import { PieChart, Pie, Cell, ResponsiveContainer } from 'recharts';
 
-const JobReadinessGauge = ({ score = 75 }) => {
+const JobReadinessGauge = ({ report }) => {
+    if (!report) return <p className="text-sm text-slate-500">Analyze a resume to see its score.</p>;
+    const score = report.ats_score;
+    const breakdown = report.analysis_result.score_breakdown ?? {};
     const data = [
         { name: 'Score', value: score },
         { name: 'Remaining', value: 100 - score }
@@ -12,12 +15,6 @@ const JobReadinessGauge = ({ score = 75 }) => {
         if (score >= 80) return '#059669'; // Emerald-600
         if (score >= 60) return '#4F46E5'; // Indigo-600
         return '#E11D48'; // Rose-600
-    };
-
-    const getLabel = (score) => {
-        if (score >= 80) return 'Ready to Apply';
-        if (score >= 60) return 'Solid Baseline';
-        return 'Needs Work';
     };
 
     const scoreColor = getColor(score);
@@ -54,56 +51,20 @@ const JobReadinessGauge = ({ score = 75 }) => {
                     </ResponsiveContainer>
                     <div className="absolute inset-0 flex flex-col items-center justify-center">
                         <span className="text-4xl font-black text-slate-900 tracking-tight font-mono">{score}</span>
-                        <span className="text-[11px] font-bold text-indigo-700 mt-1 px-3 py-0.5 bg-indigo-50 rounded-full border border-indigo-100">{getLabel(score)}</span>
+                        <span className="text-[11px] font-bold text-indigo-700 mt-1 px-3 py-0.5 bg-indigo-50 rounded-full border border-indigo-100">out of 100</span>
                     </div>
                 </div>
 
-                <div className="mt-6 w-full space-y-3.5">
-                    <div>
-                        <div className="flex justify-between items-center text-xs mb-1">
-                            <span className="text-slate-600 font-semibold">Resume Structure Quality</span>
-                            <span className="text-slate-900 font-bold">85%</span>
-                        </div>
-                        <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
-                            <motion.div 
-                                initial={{ width: 0 }}
-                                animate={{ width: '85%' }}
-                                transition={{ duration: 0.8, ease: 'easeOut' }}
-                                className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500" 
-                            />
-                        </div>
-                    </div>
-
-                    <div>
-                        <div className="flex justify-between items-center text-xs mb-1">
-                            <span className="text-slate-600 font-semibold">Skill Completeness</span>
-                            <span className="text-slate-900 font-bold">72%</span>
-                        </div>
-                        <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
-                            <motion.div 
-                                initial={{ width: 0 }}
-                                animate={{ width: '72%' }}
-                                transition={{ duration: 0.8, ease: 'easeOut', delay: 0.15 }}
-                                className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500" 
-                            />
-                        </div>
-                    </div>
-
-                    <div>
-                        <div className="flex justify-between items-center text-xs mb-1">
-                            <span className="text-slate-600 font-semibold">Impact Evidence</span>
-                            <span className="text-slate-900 font-bold">90%</span>
-                        </div>
-                        <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
-                            <motion.div 
-                                initial={{ width: 0 }}
-                                animate={{ width: '90%' }}
-                                transition={{ duration: 0.8, ease: 'easeOut', delay: 0.3 }}
-                                className="h-full rounded-full bg-gradient-to-r from-sky-500 to-indigo-500" 
-                            />
-                        </div>
-                    </div>
-                </div>
+                <p className="text-sm truncate max-w-full">{report.filename}</p>
+                <dl className="w-full mt-4 text-xs space-y-2">
+                    {Object.entries(breakdown).map(([key, item]) =>
+                        key !== 'total' && Number.isFinite(item?.score) && Number.isFinite(item.max) && (
+                            <div className="flex justify-between gap-2" key={key}>
+                                <dt className="capitalize">{key.replaceAll('_', ' ')}</dt>
+                                <dd>{item.score} / {item.max}</dd>
+                            </div>
+                        ))}
+                </dl>
             </div>
         </div>
     );
