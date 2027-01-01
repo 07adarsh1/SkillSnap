@@ -98,6 +98,17 @@ const ResumeManager = ({ userId, initialScanResult }) => {
                         data={selectedResume.analysis_result}
                         resumeId={selectedResume.id}
                         jobDescription={selectedResume.job_description || ""}
+                        onAnalysisSaved={(result, target) => {
+                            const updated = {
+                                ...selectedResume,
+                                analysis_result: result,
+                                last_analysis: result,
+                                job_description: target,
+                                ats_score: result.ats_score,
+                            };
+                            setSelectedResume(previous => previous?.id === updated.id ? updated : previous);
+                            setResumes(list => list.map(item => item.id === updated.id ? updated : item));
+                        }}
                     />
                 ) : (
                     <div className="text-center py-20 bg-white rounded-3xl border border-slate-200 shadow-sm">

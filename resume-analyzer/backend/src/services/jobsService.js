@@ -1,3 +1,4 @@
+import { jobAlignment } from './jobAlignment.js';
 import { resumeExperience, assessExperience, compareMatches } from './experience.js';
 import { getDatabase } from '../db/firebase.js';
 
@@ -109,48 +110,7 @@ class JobsService {
     if (['below', 'review'].includes(experience.status)) {
       return { experience, match_score: null, skills_matched: [], skills_missing: [] };
     }
-    const jobTags = (job.tags || []).map((t) => t.toLowerCase());
-
-
-    const normalizedCandidateSkills = candidateSkills.map((s) => s.toLowerCase());
-
-    const matchedSkills = [];
-    const missingSkills = [];
-
-    // Check tags against candidate skills
-    for (const tag of jobTags) {
-      const isMatched = normalizedCandidateSkills.some(
-        (cs) => cs.includes(tag) || tag.includes(cs)
-      ) || (candidateText && candidateText.toLowerCase().includes(tag));
-
-      if (isMatched) {
-        matchedSkills.push(tag);
-      } else {
-        missingSkills.push(tag);
-      }
-    }
-
-    // Baseline calculation
-    let matchRatio = 0.5;
-    if (jobTags.length > 0) {
-      matchRatio = matchedSkills.length / jobTags.length;
-    }
-
-    // Title / Domain overlap heuristic
-    let titleBonus = 0;
-    const titleWords = job.title.toLowerCase().split(/\s+/).filter((w) => w.length > 3);
-    if (candidateText && titleWords.some((tw) => candidateText.toLowerCase().includes(tw))) {
-      titleBonus = 0.15;
-    }
-
-    const calculatedScore = Math.min(98, Math.max(45, Math.round((matchRatio * 0.7 + titleBonus + 0.2) * 100)));
-
-    return {
-      experience,
-      match_score: calculatedScore,
-      skills_matched: matchedSkills.slice(0, 6),
-      skills_missing: missingSkills.slice(0, 5),
-    };
+    return { experience, ...jobAlignment(job, candidateSkills, candidateText) };
   }
 
   // Get jobs with optional search, category, and personalized resume matching

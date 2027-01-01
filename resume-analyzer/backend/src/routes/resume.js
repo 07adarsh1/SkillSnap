@@ -111,7 +111,11 @@ router.post('/upload-resume', upload.single('file'), async (req, res) => {
 // POST /api/analyze-resume
 router.post('/analyze-resume', async (req, res) => {
   try {
-    const { resume_id, job_description = '' } = req.body;
+    const { resume_id, job_description: target = '' } = req.body;
+    if (typeof target !== 'string') {
+      return res.status(400).json({ detail: 'Job description must be text' });
+    }
+    const job_description = target.trim();
 
     if (!resume_id) {
       return res.status(400).json({ detail: 'resume_id is required' });
@@ -175,6 +179,7 @@ router.post('/analyze-resume', async (req, res) => {
       { id: resume_id },
       {
         $set: {
+          job_description,
           analysis_result: analysisPayload,
           last_analysis: analysisPayload,
           ats_score: nlpResult.ats_score,
