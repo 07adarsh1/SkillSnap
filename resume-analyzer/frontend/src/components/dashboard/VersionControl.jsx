@@ -1,3 +1,4 @@
+import { dateLabel } from './dates.mjs';
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { GitBranch, TrendingUp, TrendingDown, FileText, ArrowRight, X, CheckCircle2, AlertCircle } from 'lucide-react';
@@ -12,6 +13,7 @@ const VersionControl = ({ resumeId, onClose }) => {
     const [error, setError] = useState(null);
     const [selectedVersions, setSelectedVersions] = useState([null, null]);
     const [comparison, setComparison] = useState(null);
+    const [compareError, setCompareError] = useState(null);
     const [comparing, setComparing] = useState(false);
 
     const loadVersions = useCallback(async () => {
@@ -35,6 +37,7 @@ const VersionControl = ({ resumeId, onClose }) => {
             return;
         }
 
+        setCompareError(null);
         setComparing(true);
         setError(null);
 
@@ -46,7 +49,7 @@ const VersionControl = ({ resumeId, onClose }) => {
             );
             setComparison(data.comparison || data);
         } catch {
-            setError('Failed to compare versions');
+            setCompareError('Could not compare these versions. Try again or select a different pair.');
         } finally {
             setComparing(false);
         }
@@ -56,13 +59,14 @@ const VersionControl = ({ resumeId, onClose }) => {
         const newSelected = [...selectedVersions];
         newSelected[slot] = versionNum;
         setSelectedVersions(newSelected);
+        setCompareError(null);
         setComparison(null);
     };
 
     const chartData = versions.map(v => ({
         version: `v${v.version}`,
         score: v.ats_score ?? null,
-        date: new Date(v.uploaded_at).toLocaleDateString()
+        date: dateLabel(v.uploaded_at)
     }));
 
     const Container = ({ children }) => {
@@ -85,7 +89,7 @@ const VersionControl = ({ resumeId, onClose }) => {
                                     <p className="text-xs text-slate-500">Track ATS score progression and diff changes across resume uploads</p>
                                 </div>
                             </div>
-                            <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-all cursor-pointer">
+                            <button aria-label="Close version history" onClick={onClose} className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-all cursor-pointer">
                                 <X className="w-4 h-4" />
                             </button>
                         </div>
@@ -164,7 +168,7 @@ const VersionControl = ({ resumeId, onClose }) => {
                                             <Badge variant="primary" size="sm">v{v.version}</Badge>
                                             <div>
                                                 <p className="text-[11px] text-slate-500 font-medium">
-                                                    {new Date(v.uploaded_at).toLocaleDateString()}
+                                                    {dateLabel(v.uploaded_at)}
                                                 </p>
                                             </div>
                                         </div>
@@ -210,7 +214,7 @@ const VersionControl = ({ resumeId, onClose }) => {
                                 </button>
                             </div>
 
-                            {/* Comparison Result Render */}
+                            {compareError && <p role="alert" className="text-sm text-rose-700">{compareError}</p>}
                             {comparison && (
                                 <motion.div
                                     initial={{ opacity: 0, y: 10 }}

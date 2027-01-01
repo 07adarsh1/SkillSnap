@@ -1,41 +1,47 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { dateLabel } from './dates.mjs';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Upload, FileText, Trash2, Calendar, Search, Loader2, ArrowRight, Eye } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import UploadSection from '../UploadSection';
 import ResultsDashboard from '../ResultsDashboard';
 import { getUserAnalysisHistory, deleteResume, analyzeResume, uploadResume } from '../../services/api';
 
-const ResumeManager = ({ userId, initialScanResult }) => {
+const ResumeManager = ({ userId, initialScanResult, startUpload, pendingId, origin, onReturn }) => {
     const [resumes, setResumes] = useState([]);
     const [loading, setLoading] = useState(false);
-    const [viewMode, setViewMode] = useState(() => initialScanResult ? 'detail' : 'list');
+    const [viewMode, setViewMode] = useState(() => initialScanResult?.analysis_result ? 'detail' : 'list');
     const [selectedResume, setSelectedResume] = useState(() => {
         if (!initialScanResult) return null;
         return {
-            id: initialScanResult.resume_id || initialScanResult.scanId,
+            id: initialScanResult.resume_id || initialScanResult.id || initialScanResult.scanId,
             filename: initialScanResult.filename || 'Your Scanned Resume',
             analysis_result: initialScanResult.analysis_result,
             job_description: initialScanResult.job_description || '',
-            uploaded_at: new Date().toISOString(),
+            uploaded_at: initialScanResult.uploaded_at,
         };
     });
-    const [showUploadPanel, setShowUploadPanel] = useState(false);
+    const [showUploadPanel, setShowUploadPanel] = useState(Boolean(startUpload));
     const [isProcessing, setIsProcessing] = useState(false);
-    const [uploadSuccess, setUploadSuccess] = useState(false);
+    const [failure, setFailure] = useState('');
+    const [loadFailed, setLoadFailed] = useState(false);
+    const latest = useRef(0);
     const [searchTerm, setSearchTerm] = useState('');
     const [deleteConfirmId, setDeleteConfirmId] = useState(null);
     const [retryingId, setRetryingId] = useState(null);
 
     const fetchResumes = useCallback(async () => {
         if (!userId) return;
+        const request = ++latest.current;
         setLoading(true);
+        setLoadFailed(false);
         try {
             const data = await getUserAnalysisHistory(userId);
-            setResumes(data);
+            if (!Array.isArray(data)) throw Error();
+            if (request === latest.current) setResumes(data);
         } catch (error) {
-            console.error("Failed to fetch resumes", error);
+            if (request === latest.current) setLoadFailed(true);
         } finally {
-            setLoading(false);
+            if (request === latest.current) setLoading(false);
         }
     }, [userId]);
 
@@ -64,16 +70,54 @@ const ResumeManager = ({ userId, initialScanResult }) => {
     const handleViewAnalysis = (resume) => {
         setSelectedResume(resume);
         setViewMode('detail');
+        window.scrollTo(0, 0);
     };
 
     const handleBackToList = () => {
+        if (origin) return onReturn();
         setViewMode('list');
         setSelectedResume(null);
     };
 
     const filteredResumes = resumes.filter(r =>
-        r.filename.toLowerCase().includes(searchTerm.toLowerCase())
-    );
+        (r.filename || '').toLowerCase().includes(searchTerm.trim().toLowerCase())
+    ).sort((a, b) => Number(b.id === pendingId) - Number(a.id === pendingId));
+
+    async function runAnalysis(row, target) {
+        setRetryingId(row.id);
+        setFailure('');
+        try {
+            const report = await analyzeResume(row.id, target);
+            const updated = { ...row, analysis_result: report, ats_score: report.ats_score, job_description: target };
+            setResumes(list => list.map(item => item.id === row.id ? updated : item));
+            handleViewAnalysis(updated);
+        } catch {
+            setFailure('Your file is saved. Analysis could not finish. Select Analyze resume to try again.');
+        } finally {
+            setRetryingId(null);
+            await fetchResumes();
+        }
+    }
+
+    async function handleUpload(file, target = '') {
+        setIsProcessing(true);
+        setFailure('');
+        try {
+            const saved = await uploadResume(file, { jobDescription: target });
+            setSearchTerm('');
+            setShowUploadPanel(false);
+            const row = { id: saved.resume_id, filename: saved.filename, uploaded_at: saved.uploaded_at, job_description: target };
+            latest.current++;
+            setLoading(false);
+            setLoadFailed(false);
+            setResumes(list => [row, ...list.filter(item => item.id !== row.id)]);
+            await runAnalysis(row, target);
+        } catch {
+            setFailure('Upload failed. Check your file and try again.');
+        } finally {
+            setIsProcessing(false);
+        }
+    }
 
     if (viewMode === 'detail' && selectedResume) {
         return (
@@ -82,15 +126,15 @@ const ResumeManager = ({ userId, initialScanResult }) => {
                     onClick={handleBackToList}
                     className="flex items-center gap-2 text-slate-700 hover:text-indigo-600 transition-all bg-white hover:bg-slate-50 py-2 px-4 rounded-xl border border-slate-200 shadow-sm font-semibold text-xs w-fit cursor-pointer"
                 >
-                    <ArrowRight className="w-3.5 h-3.5 rotate-180" /> Back to Resumes
+                    <ArrowRight className="w-3.5 h-3.5 rotate-180" /> Back to {origin === 'history' ? 'History' : origin === 'overview' ? 'Dashboard' : 'Resumes'}
                 </button>
-                <div className="flex items-center justify-between bg-white border border-slate-200/80 p-5 rounded-3xl shadow-sm">
+                <div className="flex flex-wrap gap-3 items-center justify-between bg-white border border-slate-200/80 p-5 rounded-3xl shadow-sm">
                     <div>
-                        <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">{selectedResume.filename}</h2>
-                        <p className="text-xs text-slate-500 mt-0.5">Resume ID: {selectedResume.id}</p>
+                        <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight break-all">{selectedResume.filename}</h2>
+                        <p className="text-xs text-slate-500 mt-0.5 break-all">Resume ID: {selectedResume.id}</p>
                     </div>
                     <span className="text-xs font-semibold text-slate-600 bg-slate-100 px-3 py-1.5 rounded-full border border-slate-200">
-                        Uploaded {new Date(selectedResume.uploaded_at).toLocaleDateString()}
+                        {selectedResume.uploaded_at ? 'Uploaded · ' + dateLabel(selectedResume.uploaded_at) : 'Analyzed · ' + dateLabel(selectedResume.analysis_result?.created_at)}
                     </span>
                 </div>
                 {selectedResume.analysis_result ? (
@@ -129,7 +173,8 @@ const ResumeManager = ({ userId, initialScanResult }) => {
                     <p className="text-xs sm:text-sm text-slate-500 mt-0.5">Upload, manage, and analyze your resumes with AI.</p>
                 </div>
                 <button
-                    onClick={() => setShowUploadPanel(!showUploadPanel)}
+                    disabled={isProcessing || Boolean(retryingId)} aria-expanded={showUploadPanel}
+                    onClick={() => { setFailure(''); setShowUploadPanel(!showUploadPanel); }}
                     className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white rounded-xl font-bold text-xs shadow-md shadow-indigo-500/20 transition-all cursor-pointer"
                 >
                     <Upload className="w-4 h-4" />
@@ -147,44 +192,24 @@ const ResumeManager = ({ userId, initialScanResult }) => {
                     >
                         <div className="bg-white border border-slate-200/80 rounded-3xl p-6 mb-6 shadow-sm relative overflow-hidden">
                             <UploadSection
-                                onUpload={async (file, optionalJobDesc = '') => {
-                                    setIsProcessing(true);
-                                    try {
-                                        const uploadResp = await uploadResume(file, userId);
-                                        setUploadSuccess(true);
-                                        await fetchResumes();
-
-                                        analyzeResume(uploadResp.resume_id, optionalJobDesc)
-                                            .then(() => fetchResumes())
-                                            .catch((error) => {
-                                                console.error("Background analysis failed", error);
-                                            });
-
-                                        setTimeout(() => {
-                                            setUploadSuccess(false);
-                                            setIsProcessing(false);
-                                            setShowUploadPanel(false);
-                                        }, 800);
-                                    } catch (error) {
-                                        console.error("Upload failed", error);
-                                        alert("Failed to upload and analyze resume.");
-                                        setIsProcessing(false);
-                                    }
-                                }}
+                                onUpload={handleUpload}
                                 isUploading={isProcessing}
-                                uploadSuccess={uploadSuccess}
                             />
                         </div>
                     </motion.div>
                 )}
             </AnimatePresence>
 
+            {failure && <p role="alert" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">{failure}</p>}
+            {loadFailed && <div role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-800">
+                Could not load your resumes. <button className="underline" onClick={fetchResumes}>Try again</button>
+            </div>}
             {/* Search Bar */}
             <div className="flex items-center gap-3 bg-white p-3.5 rounded-2xl border border-slate-200/80 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-100 transition-all shadow-sm">
                 <Search className="w-4 h-4 text-slate-400 ml-1" />
                 <input
                     type="text"
-                    placeholder="Search resumes by filename..."
+                    aria-label="Search resumes" placeholder="Search resumes by filename..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                     className="bg-transparent border-none focus:ring-0 text-slate-900 w-full placeholder:text-slate-400 outline-none text-xs"
@@ -204,8 +229,9 @@ const ResumeManager = ({ userId, initialScanResult }) => {
                             key={resume.id}
                             className="group bg-white hover:bg-slate-50/50 border border-slate-200/80 hover:border-indigo-300 rounded-3xl p-5 transition-all duration-300 flex flex-col justify-between h-full relative shadow-sm hover:shadow-md"
                         >
-                            <div className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity flex gap-2">
+                            <div className="absolute top-4 right-4 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus-within:opacity-100 transition-opacity flex gap-2">
                                 <button
+                                    disabled={Boolean(retryingId) || isProcessing} aria-label={`Delete ${resume.filename}`}
                                     onClick={(e) => handleDelete(resume.id, e)}
                                     className="p-2 bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white rounded-xl transition-all border border-rose-200"
                                     title="Delete"
@@ -223,7 +249,7 @@ const ResumeManager = ({ userId, initialScanResult }) => {
                                         <h3 className="font-bold text-slate-900 text-sm truncate pr-6 tracking-tight" title={resume.filename}>{resume.filename}</h3>
                                         <span className="text-[11px] text-slate-400 flex items-center gap-1 mt-0.5 font-normal">
                                             <Calendar className="w-3 h-3 text-slate-400" />
-                                            {new Date(resume.uploaded_at).toLocaleDateString()}
+                                            {dateLabel(resume.uploaded_at)}
                                         </span>
                                     </div>
                                 </div>
@@ -248,47 +274,37 @@ const ResumeManager = ({ userId, initialScanResult }) => {
                                 ) : (
                                     <div className="bg-amber-50 border border-amber-200 p-3.5 rounded-2xl flex flex-col items-center justify-center gap-2">
                                         <span className="flex items-center gap-1.5 text-amber-800 text-xs font-semibold">
-                                            <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-600" /> Processing Analysis...
+                                            {retryingId === resume.id ? 'Analyzing resume…' : 'No analysis yet'}
                                         </span>
                                         <button
-                                            onClick={async () => {
-                                                setRetryingId(resume.id);
-                                                try {
-                                                    await analyzeResume(resume.id, resume.job_description || resume.optimization_metadata?.job_description || '');
-                                                    await fetchResumes();
-                                                } catch (error) {
-                                                    console.error("Retry analysis failed", error);
-                                                    alert("Analysis retry failed. Please try again shortly.");
-                                                } finally {
-                                                    setRetryingId(null);
-                                                }
-                                            }}
-                                            disabled={retryingId === resume.id}
+                                            onClick={() => runAnalysis(resume, resume.job_description || resume.optimization_metadata?.job_description || '')}
+                                            disabled={Boolean(retryingId) || isProcessing}
                                             className="px-3 py-1 text-[11px] font-semibold rounded-lg bg-white border border-amber-300 text-amber-800 hover:bg-amber-100 disabled:opacity-60 cursor-pointer shadow-xs"
                                         >
-                                            {retryingId === resume.id ? "Retrying..." : "Retry Analysis"}
+                                            {retryingId === resume.id ? "Analyzing…" : "Analyze resume"}
                                         </button>
                                     </div>
                                 )}
                             </div>
 
-                            <div className="mt-5 pt-3 border-t border-slate-100 flex gap-2">
+                            {resume.analysis_result && <div className="mt-5 pt-3 border-t border-slate-100 flex gap-2">
                                 <button
+                                    disabled={Boolean(retryingId) || isProcessing}
                                     onClick={() => handleViewAnalysis(resume)}
                                     className="flex-1 py-2 rounded-xl bg-slate-50 hover:bg-indigo-50 border border-slate-200/80 hover:border-indigo-200 text-slate-700 hover:text-indigo-700 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                                 >
                                     <Eye className="w-3.5 h-3.5" /> View Full Analysis
                                 </button>
-                            </div>
+                            </div>}
                         </motion.div>
                     ))
-                ) : (
+                ) : loadFailed ? null : (
                     <div className="col-span-full text-center py-20 bg-white rounded-3xl border border-slate-200/80 shadow-sm">
                         <div className="w-16 h-16 bg-indigo-50 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-indigo-100 text-indigo-600">
                             <FileText className="w-8 h-8" />
                         </div>
-                        <h3 className="text-lg font-bold text-slate-900 mb-1">No resumes uploaded yet</h3>
-                        <p className="text-xs text-slate-500 max-w-sm mx-auto">Upload your first resume to get actionable feedback and improve your callback rate.</p>
+                        <h3 className="text-lg font-bold text-slate-900 mb-1">{searchTerm.trim() ? 'No matching resumes' : 'No resumes uploaded yet'}</h3>
+                        <p className="text-xs text-slate-500 max-w-sm mx-auto">{searchTerm.trim() ? 'Try a different filename.' : 'Upload your first resume to see feedback.'}</p>
                     </div>
                 )}
             </div>

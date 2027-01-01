@@ -1,3 +1,4 @@
+import { latestFirst, analysisTime, activityTime, elapsed, timestamp } from './dates.mjs';
 import React from 'react';
 import { FileText, Award, Briefcase, Clock, Plus, Loader2 } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -9,21 +10,10 @@ import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 import { Button } from '../ui/Button';
 
 
-const Overview = ({ userId, onUploadClick, onViewHistory }) => {
+const Overview = ({ userId, onUploadClick, onViewHistory, onOpenResume }) => {
     const { history, reports: analyzedItems, average: averageScore, best, loading: loadingHistory, error } = useReports(userId);
     if (error) return <p role="alert">{error}</p>;
     if (loadingHistory) return <p role="status">Loading overview…</p>;
-
-    const formatTimeAgo = (inputDate) => {
-        const date = new Date(inputDate);
-        if (!Number.isFinite(date.getTime())) return 'just now';
-
-        const seconds = Math.floor((Date.now() - date.getTime()) / 1000);
-        if (seconds < 60) return 'just now';
-        if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-        if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
-        return `${Math.floor(seconds / 86400)}d ago`;
-    };
 
     const lastAnalyzed = analyzedItems[0];
     const bestMatch = analyzedItems.find(item => item.ats_score === best);
@@ -38,8 +28,8 @@ const Overview = ({ userId, onUploadClick, onViewHistory }) => {
             label: 'Recent uploads',
             value: String(history.length),
             change: `${history.filter((item) => {
-                const t = new Date(item.uploaded_at).getTime();
-                return Number.isFinite(t) && Date.now() - t <= 7 * 24 * 60 * 60 * 1000;
+                const t = timestamp(item.uploaded_at);
+                return Number.isFinite(t) && t <= Date.now() && Date.now() - t <= 7 * 24 * 60 * 60 * 1000;
             }).length} in last 7 days`,
             icon: FileText,
             color: 'indigo',
@@ -60,7 +50,7 @@ const Overview = ({ userId, onUploadClick, onViewHistory }) => {
         },
         {
             label: 'Last Analysis',
-            value: lastAnalyzed?.time != null ? formatTimeAgo(lastAnalyzed.time) : '--',
+            value: lastAnalyzed ? elapsed(analysisTime(lastAnalyzed)) : '--',
             change: lastAnalyzed?.filename || 'No analyses yet',
             icon: Clock,
             color: 'amber',
@@ -174,24 +164,24 @@ const Overview = ({ userId, onUploadClick, onViewHistory }) => {
                     ) : history.length === 0 ? (
                         <div className="text-slate-400 text-xs py-4 text-center">No activity yet. Upload a resume to begin.</div>
                     ) : (
-                        history.slice(0, 4).map((item) => (
-                            <div key={item.id} className="flex items-start sm:items-center gap-3.5 p-3.5 bg-slate-50 hover:bg-indigo-50/50 rounded-2xl transition-all cursor-pointer group border border-slate-100 hover:border-indigo-100">
-                                <div className="w-10 h-10 rounded-xl bg-indigo-50 flex items-center justify-center shrink-0 border border-indigo-100 text-indigo-600">
+                        latestFirst(history).slice(0, 4).map((item) => (
+                            <button key={item.id} onClick={() => onOpenResume(item)} className="w-full text-left flex items-start sm:items-center gap-3.5 p-3.5 bg-slate-50 hover:bg-indigo-50/50 rounded-2xl transition-all cursor-pointer group border border-slate-100 hover:border-indigo-100">
+                                <span className="w-10 h-10 rounded-xl bg-indigo-50 flex items-center justify-center shrink-0 border border-indigo-100 text-indigo-600">
                                     <FileText className="w-5 h-5" />
-                                </div>
-                                <div className="min-w-0">
-                                    <h4 className="text-xs font-bold text-slate-900 transition-colors group-hover:text-indigo-600 truncate">{item.filename}</h4>
-                                    <p className="text-[11px] text-slate-500">Uploaded {formatTimeAgo(item.uploaded_at)}</p>
-                                </div>
-                                <div className="ml-0 sm:ml-auto mt-1 sm:mt-0">
+                                </span>
+                                <span className="min-w-0">
+                                    <span className="block text-xs font-bold text-slate-900 transition-colors group-hover:text-indigo-600 truncate">{item.filename}</span>
+                                    <span className="block text-[11px] text-slate-500">{analysisTime(item) != null ? 'Analyzed' : 'Uploaded'} · {elapsed(activityTime(item))}</span>
+                                </span>
+                                <span className="ml-0 sm:ml-auto mt-1 sm:mt-0">
                                     <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${typeof item.ats_score === 'number'
                                         ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
                                         : 'text-amber-700 bg-amber-50 border-amber-200'
                                         }`}>
-                                        {typeof item.ats_score === 'number' ? `${item.ats_score}/100` : 'Pending'}
+                                        {typeof item.ats_score === 'number' ? `${item.ats_score}/100` : 'Unscored'}
                                     </span>
-                                </div>
-                            </div>
+                                </span>
+                            </button>
                         ))
                     )}
                     <button

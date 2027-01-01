@@ -60,7 +60,7 @@ const ExplainableAI = ({ resumeId, currentScore, onClose }) => {
                             </div>
                         </div>
                         <button
-                            onClick={onClose}
+                            aria-label="Close score breakdown" onClick={onClose}
                             className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-all cursor-pointer"
                         >
                             <X className="w-4 h-4" />

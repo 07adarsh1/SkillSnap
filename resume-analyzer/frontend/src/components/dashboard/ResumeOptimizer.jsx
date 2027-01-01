@@ -66,7 +66,7 @@ const ResumeOptimizer = ({ resumeId, onClose, jobDescription: initialTarget = ''
                             </div>
                         </div>
                         <button
-                            onClick={onClose}
+                            aria-label="Close resume optimizer" onClick={onClose}
                             className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-all cursor-pointer"
                         >
                             <X className="w-4 h-4" />

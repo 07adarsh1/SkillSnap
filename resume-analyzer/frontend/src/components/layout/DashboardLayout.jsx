@@ -1,3 +1,4 @@
+import { activityTime, latestFirst, elapsed } from '../dashboard/dates.mjs';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Bell, Menu, Search, X } from 'lucide-react';
 import { getUserAnalysisHistory } from '../../services/api';
@@ -32,11 +33,6 @@ const DashboardLayout = ({ children, activeTab, setActiveTab, onLogout, user }) 
 
     const notificationStorageKey = user?.id ? `skillsnap:lastReadNotif:${user.id}` : null;
     const dismissedStorageKey = user?.id ? `skillsnap:dismissedNotif:${user.id}` : null;
-
-    const toTimestamp = (value) => {
-        const timestamp = new Date(value || 0).getTime();
-        return Number.isFinite(timestamp) ? timestamp : 0;
-    };
 
     const persistReadState = useCallback((timestamp) => {
         const safeTimestamp = Number.isFinite(timestamp) ? timestamp : Date.now();
@@ -104,6 +100,7 @@ const DashboardLayout = ({ children, activeTab, setActiveTab, onLogout, user }) 
         }
 
         setSearchError('');
+        setIsMobileNavOpen(false);
         setActiveTab(targetTab);
     };
 
@@ -117,29 +114,27 @@ const DashboardLayout = ({ children, activeTab, setActiveTab, onLogout, user }) 
         setLoadingNotifications(true);
         try {
             const history = await getUserAnalysisHistory(user.id);
-            const sortedHistory = [...(history || [])].sort(
-                (a, b) => toTimestamp(b.uploaded_at) - toTimestamp(a.uploaded_at)
-            );
+            const sortedHistory = latestFirst(history || []);
 
             const visibleHistory = sortedHistory.filter((item) => !dismissedNotificationIds.includes(item.id));
 
             const topItems = visibleHistory.slice(0, 5).map((item) => ({
                 id: item.id,
-                title: item.analysis_result ? 'Analysis completed' : 'Analysis pending',
+                title: item.analysis_result ? 'Analysis completed' : 'Resume uploaded',
                 detail: item.filename,
-                time: item.uploaded_at,
-                status: item.analysis_result ? 'ready' : 'pending',
+                time: activityTime(item),
+                status: item.analysis_result ? 'ready' : 'unscored',
             }));
 
             const nextUnread = visibleHistory.filter(
-                (item) => toTimestamp(item.uploaded_at) > lastReadAt
+                (item) => (activityTime(item) ?? 0) > lastReadAt
             ).length;
 
             setNotifications(topItems);
             setUnreadCount(nextUnread);
 
             if (markAsRead && visibleHistory.length > 0) {
-                const newestTimestamp = toTimestamp(visibleHistory[0].uploaded_at);
+                const newestTimestamp = activityTime(visibleHistory[0]) ?? 0;
                 persistReadState(newestTimestamp);
                 setUnreadCount(0);
             }
@@ -200,6 +195,17 @@ const DashboardLayout = ({ children, activeTab, setActiveTab, onLogout, user }) 
     }, [isNotifOpen]);
 
     useEffect(() => {
+        const escape = event => {
+            if (event.key === 'Escape') {
+                setIsMobileNavOpen(false);
+                setIsNotifOpen(false);
+            }
+        };
+        document.addEventListener('keydown', escape);
+        return () => document.removeEventListener('keydown', escape);
+    }, []);
+
+    useEffect(() => {
         setIsMobileNavOpen(false);
     }, [activeTab]);
 
@@ -212,14 +218,15 @@ const DashboardLayout = ({ children, activeTab, setActiveTab, onLogout, user }) 
                         onClick={() => setActiveTab('overview')}
                     />
 
-                    <nav className="hidden md:flex items-center gap-1.5 bg-slate-100/70 p-1.5 rounded-2xl border border-slate-200/60">
+                    <nav className="hidden xl:flex items-center gap-1.5 bg-slate-100/70 p-1.5 rounded-2xl border border-slate-200/60">
                         {navItems.map((item) => {
                             const isActive = item.id === activeTab;
                             return (
                                 <button
                                     key={item.id}
-                                    onClick={() => setActiveTab(item.id)}
-                                    className={`px-4 py-2 rounded-xl text-sm font-medium transition-all ${isActive
+                                    aria-current={isActive ? 'page' : undefined}
+                                    onClick={() => { setIsMobileNavOpen(false); setActiveTab(item.id); }}
+                                    className={`px-3 py-2 rounded-xl text-sm whitespace-nowrap font-medium transition-all ${isActive
                                         ? 'bg-white text-indigo-700 shadow-sm border border-slate-200/60'
                                         : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'}`}
                                 >
@@ -230,7 +237,7 @@ const DashboardLayout = ({ children, activeTab, setActiveTab, onLogout, user }) 
                     </nav>
 
                     <div className="flex items-center gap-3">
-                        <div className="hidden lg:flex items-center px-3.5 py-2 bg-slate-100/70 border border-slate-200/70 rounded-xl text-sm w-64 focus-within:bg-white focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-100 transition-all group">
+                        <div className="hidden xl:flex items-center px-3.5 py-2 bg-slate-100/70 border border-slate-200/70 rounded-xl text-sm w-36 2xl:w-44 focus-within:bg-white focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-100 transition-all group">
                             <Search className="w-4 h-4 text-slate-400 mr-2 group-focus-within:text-indigo-600 transition-colors" />
                             <input
                                 type="text"
@@ -246,12 +253,14 @@ const DashboardLayout = ({ children, activeTab, setActiveTab, onLogout, user }) 
                                         handleSearchSubmit();
                                     }
                                 }}
-                                placeholder="Search tabs..."
+                                aria-label="Search dashboard tabs" placeholder="Search tabs..."
                                 className="w-full bg-transparent text-slate-900 placeholder:text-slate-400 outline-none text-xs"
                             />
                         </div>
                         <div ref={notificationRef} className="relative">
                             <button
+                                aria-label={hasUnread ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+                                aria-expanded={isNotifOpen}
                                 onClick={handleBellClick}
                                 className="p-2.5 text-slate-600 hover:text-slate-900 bg-slate-100/80 hover:bg-slate-200/80 rounded-xl relative transition-all border border-slate-200/60"
                             >
@@ -263,7 +272,7 @@ const DashboardLayout = ({ children, activeTab, setActiveTab, onLogout, user }) 
                                 )}
                             </button>
                             {isNotifOpen && (
-                                <div className="absolute right-0 mt-2 w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xl z-30">
+                                <div className="absolute -right-14 sm:-right-24 xl:right-0 mt-2 w-[min(22rem,calc(100vw-5rem))] rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xl z-30">
                                     <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-100">
                                         <div className="text-sm font-bold text-slate-900">Notifications</div>
                                         {notifications.length > 0 && (
@@ -297,6 +306,7 @@ const DashboardLayout = ({ children, activeTab, setActiveTab, onLogout, user }) 
                                                         </span>
                                                     </div>
                                                     <div className="text-xs text-slate-500 truncate mt-1">{item.detail}</div>
+                                                    <div className="text-xs text-slate-500">{elapsed(item.time)}</div>
                                                 </button>
                                             ))}
                                         </div>
@@ -313,22 +323,24 @@ const DashboardLayout = ({ children, activeTab, setActiveTab, onLogout, user }) 
                         <button
                             type="button"
                             onClick={() => setIsMobileNavOpen((prev) => !prev)}
-                            className="md:hidden p-2.5 text-slate-700 hover:text-slate-900 bg-slate-100 rounded-xl border border-slate-200"
-                            aria-label="Toggle navigation"
+                            className="xl:hidden p-2.5 text-slate-700 hover:text-slate-900 bg-slate-100 rounded-xl border border-slate-200"
+                            aria-label="Toggle navigation" aria-expanded={isMobileNavOpen}
                         >
                             {isMobileNavOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
                         </button>
                     </div>
                 </div>
                 {isMobileNavOpen && (
-                    <div className="md:hidden px-5 pb-4 space-y-3 border-t border-slate-100">
+                    <div className="xl:hidden px-5 pb-4 space-y-3 border-t border-slate-100">
+                        <button onClick={onLogout} className="sm:hidden mt-3 py-2 px-3 rounded-xl border border-slate-200 text-sm text-slate-800">Logout</button>
                         <div className="grid grid-cols-2 gap-2 pt-3">
                             {navItems.map((item) => {
                                 const isActive = item.id === activeTab;
                                 return (
                                     <button
                                         key={item.id}
-                                        onClick={() => setActiveTab(item.id)}
+                                        aria-current={isActive ? 'page' : undefined}
+                                    onClick={() => { setIsMobileNavOpen(false); setActiveTab(item.id); }}
                                         className={`px-3 py-2.5 rounded-xl text-xs font-medium text-left transition-all ${isActive
                                             ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
                                             : 'text-slate-600 bg-slate-50 border border-slate-200/60 hover:bg-slate-100'}`}
@@ -354,7 +366,7 @@ const DashboardLayout = ({ children, activeTab, setActiveTab, onLogout, user }) 
                                         handleSearchSubmit();
                                     }
                                 }}
-                                placeholder="Search tabs..."
+                                aria-label="Search dashboard tabs" placeholder="Search tabs..."
                                 className="w-full bg-transparent text-slate-900 placeholder:text-slate-400 outline-none"
                             />
                         </div>
