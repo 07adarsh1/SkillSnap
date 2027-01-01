@@ -95,7 +95,7 @@ router.post('/guest-scan', upload.single('file'), async (req, res) => {
     // AI enhancement
     let groqResult = {};
     try {
-      groqResult = await aiService.analyzeResume(textContent, jobDescription);
+      groqResult = await aiService.analyzeResume(textContent, jobDescription, nlpResult);
     } catch (err) {
       console.warn('Groq AI enhancement failed in guest scan, using NLP fallback:', err.message);
     }

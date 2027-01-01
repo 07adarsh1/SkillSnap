@@ -87,6 +87,15 @@ test('guest and saved scans use the same experience rule, independent of AI feed
   await collection.updateOne({ id: resume_id }, { $set: {
     job_description: '', ats_score: 86.3, analysis_result: { ...report, ats_score: 86.3 },
   } });
+  const temporary = await post('/simulate-improvement', JSON.stringify({
+    resume_id, preview_target: 'React developer. Minimum 3 years of experience.',
+  }), { 'Content-Type': 'application/json' });
+  assert.equal(temporary.temporary_target, true);
+  assert.equal(temporary.baseline_mode, 'targeted');
+  assert.equal(temporary.saved_mode, 'missing_target');
+  assert.match(temporary.experience_before.scoring_note, /2.5 of 15/);
+  assert.equal(temporary.delta, 0);
+  assert.equal((await savedResume()).job_description, '');
   const legacy = await previewEdit();
   assert.equal(legacy.saved_score, 86.3);
   assert.equal(legacy.saved_mode, 'missing_target');

@@ -42,15 +42,36 @@ class EmbeddingService {
       return new Array(384).fill(0);
     }
 
+    // Never silently grade only the beginning of an oversized document.
+    if (text.length > 96000) throw Error('Document exceeds semantic analysis limit');
     const extractor = await this.getExtractor();
-    const cleanText = text.slice(0, 2000).replace(/\s+/g, ' ').trim();
+    const chunks = [];
+    function split(part) {
+      const weight = extractor.tokenizer.encode(part, null, { add_special_tokens: false }).length;
+      if (!weight) return;
+      if (weight <= 240) {
+        chunks.push({ part, weight });
+        return;
+      }
+      const middle = Math.floor(part.length / 2);
+      const space = part.lastIndexOf(' ', middle);
+      const cut = space > middle / 2 ? space : middle;
+      split(part.slice(0, cut).trim());
+      split(part.slice(cut).trim());
+    }
+    split(text.replace(/\s+/g, ' ').trim());
+    if (!chunks.length || chunks.length > 32) throw Error('Unsupported semantic input length');
 
-    const output = await extractor(cleanText, {
-      pooling: 'mean',
-      normalize: true,
-    });
-
-    return Array.from(output.data);
+    // Run serially per document to bound memory on small instances.
+    const vector = new Float64Array(384);
+    for (const { part, weight } of chunks) {
+      const { data } = await extractor(part, { pooling: 'mean', normalize: true });
+      if (data.length !== vector.length) throw Error('Unexpected embedding size');
+      for (let i = 0; i < vector.length; i++) vector[i] += data[i] * weight;
+    }
+    const norm = Math.hypot(...vector);
+    if (!norm || !Number.isFinite(norm)) throw Error('Invalid document embedding');
+    return Array.from(vector, value => value / norm);
   }
 
   /**

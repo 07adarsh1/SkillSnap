@@ -1,5 +1,6 @@
+import { canonicalSkills } from './skillAliases.js';
 // Compare whole skill names, preserving meaningful punctuation (C++, C#, Node.js).
-const normalize = value => value.trim().toLowerCase().replace(/\s+/g, ' ');
+const normalize = canonicalSkills;
 function containsTerm(text, term) {
   const literal = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return new RegExp('(?:^|[^\\p{L}\\p{N}+#])' + literal + '(?![\\p{L}\\p{N}+#])', 'iu').test(text);
