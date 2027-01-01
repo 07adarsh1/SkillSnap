@@ -1,14 +1,16 @@
+import { requireAuth } from '../middleware/auth.js';
 import express from 'express';
 import { jobsService } from '../services/jobsService.js';
 
 const router = express.Router();
 
 // GET /api/jobs - Get real cached jobs with search, category, and personalized resume match scoring
-router.get('/', async (req, res) => {
+router.get('/', (req, res, next) => req.query.resumeId ? requireAuth(req, res, next) : next(), async (req, res) => {
   try {
     const { search, category, resumeId, limit } = req.query;
 
     const data = await jobsService.getJobs({
+      userId: req.user?.uid,
       search: search || '',
       category: category || '',
       resumeId: resumeId || '',

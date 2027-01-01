@@ -1,3 +1,4 @@
+import { resumeExperience, assessExperience, compareMatches } from './experience.js';
 import { getDatabase } from '../db/firebase.js';
 
 class JobsService {
@@ -12,13 +13,14 @@ class JobsService {
   stripHtml(html) {
     if (!html) return '';
     return html
+      .replace(/<\/?(?:li|p|br|h[1-6])\b[^>]*>/gi, '\n')
       .replace(/<[^>]*>?/gm, ' ')
       .replace(/&nbsp;/g, ' ')
       .replace(/&amp;/g, '&')
       .replace(/&lt;/g, '<')
       .replace(/&gt;/g, '>')
       .replace(/&quot;/g, '"')
-      .replace(/\s+/g, ' ')
+      .replace(/[^\S\n]+/g, ' ')
       .trim();
   }
 
@@ -102,9 +104,13 @@ class JobsService {
   }
 
   // Calculate Match Score between candidate resume and a specific job
-  calculateJobMatch(job, candidateSkills = [], candidateText = '') {
+  calculateJobMatch(job, candidateSkills = [], candidateText = '', months = resumeExperience(candidateText)) {
+    const experience = assessExperience(months, job.description || '');
+    if (['below', 'review'].includes(experience.status)) {
+      return { experience, match_score: null, skills_matched: [], skills_missing: [] };
+    }
     const jobTags = (job.tags || []).map((t) => t.toLowerCase());
-    const jobText = `${job.title} ${job.description}`.toLowerCase();
+
 
     const normalizedCandidateSkills = candidateSkills.map((s) => s.toLowerCase());
 
@@ -140,24 +146,25 @@ class JobsService {
     const calculatedScore = Math.min(98, Math.max(45, Math.round((matchRatio * 0.7 + titleBonus + 0.2) * 100)));
 
     return {
+      experience,
       match_score: calculatedScore,
-      skills_matched: matchedSkills.length > 0 ? matchedSkills.slice(0, 6) : job.tags.slice(0, 3),
+      skills_matched: matchedSkills.slice(0, 6),
       skills_missing: missingSkills.slice(0, 5),
     };
   }
 
   // Get jobs with optional search, category, and personalized resume matching
-  async getJobs({ search = '', category = '', resumeId = '', limit = 50 } = {}) {
+  async getJobs({ search = '', category = '', resumeId = '', userId, limit = 50 } = {}) {
     let allJobs = await this.ensureJobs();
 
     // If candidate resume provided, load candidate profile to compute personalized ATS match scores
     let candidateSkills = [];
     let candidateText = '';
 
-    if (resumeId) {
+    if (resumeId && userId) {
       try {
         const db = getDatabase();
-        const resume = await db.collection('resumes').findOne({ id: resumeId });
+        const resume = await db.collection('resumes').findOne({ id: resumeId, user_id: userId });
         if (resume) {
           candidateSkills = resume.analysis_result?.resume_skills || resume.skills || resume.analysis_result?.skills_extracted || [];
           candidateText = resume.content_text || resume.text || '';
@@ -167,16 +174,15 @@ class JobsService {
       }
     }
 
+    const months = resumeExperience(candidateText);
     let processedJobs = allJobs.map((job) => {
       if (candidateSkills.length > 0 || candidateText) {
-        const matchData = this.calculateJobMatch(job, candidateSkills, candidateText);
+        const matchData = this.calculateJobMatch(job, candidateSkills, candidateText, months);
         return { ...job, ...matchData };
       }
       return {
         ...job,
-        match_score: Math.floor(Math.random() * 20) + 75,
-        skills_matched: (job.tags || []).slice(0, 4),
-        skills_missing: (job.tags || []).slice(4, 6),
+        match_score: null, skills_matched: [], skills_missing: [],
       };
     });
 
@@ -223,8 +229,7 @@ class JobsService {
       });
     }
 
-    // Sort by match score descending
-    processedJobs.sort((a, b) => (b.match_score || 0) - (a.match_score || 0));
+    processedJobs.sort(compareMatches);
 
     return {
       jobs: processedJobs.slice(0, Number(limit) || 50),
