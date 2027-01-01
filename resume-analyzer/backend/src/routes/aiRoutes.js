@@ -96,8 +96,10 @@ router.post('/simulate-improvement', requireAuth, async (req, res) => {
     const saved = resume.analysis_result ?? resume.last_analysis;
     const score = saved?.ats_score ?? resume.ats_score;
     const mode = scoringMode(savedTarget, saved);
-    const before = await nlpEngine.analyzeResumeVsJob(source, target);
-    const after = added_item.trim() ? await nlpEngine.analyzeResumeVsJob(source + '\n' + added_item.trim(), target) : before;
+    // Scope all text and vectors to this one comparison.
+    const cache = new Map();
+    const before = await nlpEngine.analyzeResumeVsJob(source, target, cache);
+    const after = !before.semantic_unavailable && added_item.trim() ? await nlpEngine.analyzeResumeVsJob(source + '\n' + added_item.trim(), target, cache) : before;
     if (before.semantic_unavailable || after.semantic_unavailable) {
       return res.status(503).json({ detail: 'Job matching is temporarily unavailable. Retry the preview later.' });
     }

@@ -4,40 +4,29 @@ class EmbeddingService {
   constructor() {
     this.extractor = null;
     this.modelName = 'Xenova/all-MiniLM-L6-v2';
-    this.isLoading = false;
+    this.loading = null;
   }
 
   async getExtractor() {
     if (this.extractor) return this.extractor;
-    if (this.isLoading) {
-      // Wait if another request is currently initializing
-      while (this.isLoading) {
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      }
-      if (this.extractor) return this.extractor;
+    if (!this.loading) {
+      this.loading = pipeline('feature-extraction', this.modelName, { quantized: true })
+        .then(model => { this.extractor = model; return model; })
+        .finally(() => { this.loading = null; });
     }
-
-    this.isLoading = true;
-    try {
-      console.log(`[Embeddings] Loading model ${this.modelName} (quantized)...`);
-      this.extractor = await pipeline('feature-extraction', this.modelName, {
-        quantized: true,
-      });
-      console.log(`[Embeddings] Model ${this.modelName} loaded successfully!`);
-    } catch (err) {
-      console.error('[Embeddings] Failed to load embedding model:', err);
-      throw err;
-    } finally {
-      this.isLoading = false;
-    }
-
-    return this.extractor;
+    return this.loading;
   }
 
   /**
    * Generates a normalized 384-dimensional embedding vector for a given text string.
    */
-  async generateEmbedding(text) {
+  async generateEmbedding(text, cache = new Map()) {
+    const key = 'document:' + text;
+    if (!cache.has(key)) cache.set(key, this.embedDocument(text, cache));
+    return cache.get(key);
+  }
+
+  async embedDocument(text, cache) {
     if (!text || typeof text !== 'string' || !text.trim()) {
       return new Array(384).fill(0);
     }
@@ -59,13 +48,20 @@ class EmbeddingService {
       split(part.slice(0, cut).trim());
       split(part.slice(cut).trim());
     }
-    split(text.replace(/\s+/g, ' ').trim());
+    // Stable boundaries let an appended bullet reuse the unchanged prefix.
+    const words = text.trim().split(/\s+/);
+    for (let i = 0; i < words.length; i += 160) {
+      split(words.slice(i, i + 160).join(' '));
+      if (chunks.length > 32) throw Error('Unsupported semantic input length');
+    }
     if (!chunks.length || chunks.length > 32) throw Error('Unsupported semantic input length');
 
     // Run serially per document to bound memory on small instances.
     const vector = new Float64Array(384);
     for (const { part, weight } of chunks) {
-      const { data } = await extractor(part, { pooling: 'mean', normalize: true });
+      const key = 'chunk:' + part;
+      if (!cache.has(key)) cache.set(key, extractor(part, { pooling: 'mean', normalize: true }));
+      const { data } = await cache.get(key);
       if (data.length !== vector.length) throw Error('Unexpected embedding size');
       for (let i = 0; i < vector.length; i++) vector[i] += data[i] * weight;
     }

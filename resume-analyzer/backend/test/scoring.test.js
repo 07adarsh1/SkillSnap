@@ -84,10 +84,9 @@ test('duration scales to the minimum and stops there', async t => {
   assert.equal(scores[2], scores[3]);
 });
 
-test('unclear dates, alternatives and optional experience do not change weights', async t => {
+test('alternatives and optional experience do not change weights', async t => {
   t.mock.method(embeddingService, 'generateEmbedding', async () => [1, 0]);
   for (const [resume, target] of [
-    ['Experience\n2020 - 2022', '3 years of experience required'],
     ['6 months of experience', '3 years preferred'],
     ['6 months of experience', '3 years of experience or equivalent education'],
     ['6 months of experience', '3 years of experience not required'],
@@ -115,4 +114,51 @@ test('early career scans allow projects in place of work history', async t => {
   }
   const required = await engine.analyzeResumeVsJob(resume, 'Entry-level React developer. 1 year of experience required.');
   assert.ok(required.cap_reasons.some(r => r.includes('experience')));
+});
+
+test('a firm minimum reserves the duration budget even when dates are unclear', async t => {
+  t.mock.method(embeddingService, 'generateEmbedding', async () => [1, 0]);
+  const job = 'React developer. Minimum 3 years of experience.';
+  const source = 'Summary\nExperience\nSkills\nReact\nEducation\nProjects\n- Built 3 features\n- Improved latency by 12%\n- Led 4 engineers\n';
+  const [unknown, partial, full] = await Promise.all(['2020 - 2022', '6 months of experience', '6 years of experience']
+    .map(duration => engine.analyzeResumeVsJob(source + duration, job)));
+  for (const report of [unknown, partial, full]) {
+    reconcile(report);
+    assert.equal(report.score_breakdown.skills_alignment.max, 30);
+  }
+  assert.equal(unknown.experience.pending, true);
+  assert.equal(unknown.experience.months, null);
+  assert.equal(unknown.score_breakdown.experience_duration.pending, true);
+  assert.equal(unknown.score_breakdown.experience_duration.score, 0);
+  assert.equal(partial.ats_score - unknown.ats_score, 2.5);
+  assert.equal(full.ats_score - unknown.ats_score, 15);
+});
+
+test('date ranges and adjacent lines do not earn phone contact points', () => {
+  for (const text of ['2020 - 2022', '01-2020 - 12-2022', '2022\n2023\n2024']) {
+    assert.equal(engine.scoreFormatting(text).formattingScore, 0);
+  }
+  for (const text of ['+91 98765 43210', '(415) 555-0100']) {
+    assert.equal(engine.scoreFormatting(text).formattingScore, 2);
+  }
+});
+
+test('ten role fixtures reward verified duration without changing skill budgets', async t => {
+  t.mock.method(embeddingService, 'generateEmbedding', async () => [1, 0]);
+  const { readFileSync } = await import('node:fs');
+  const jobs = JSON.parse(readFileSync(new URL('./postings.json', import.meta.url), 'utf8'));
+  assert.equal(jobs.length, 10);
+  for (const job of jobs) {
+    const tags = job.tags.join(', ');
+    const resume = 'Summary\nExperience\nEducation\nSkills\n' + tags +
+      '\nProjects\n- Built 3 features\n- Improved latency by 12%\n- Led 4 engineers\n';
+    const reports = await Promise.all(['', '6 months of experience', '6 years of experience']
+      .map(text => engine.analyzeResumeVsJob(resume + text, job.description + '\n' + tags)));
+    for (const result of reports) {
+      assert.equal(result.score_breakdown.skills_alignment.max, 30);
+      reconcile(result);
+    }
+    const [unknown, junior, experienced] = reports.map(r => r.ats_score);
+    assert.ok(unknown < junior && junior < experienced, job.title);
+  }
 });

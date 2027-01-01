@@ -60,6 +60,7 @@ function buildFallbackStrengths(result, resumeSkills, jobDescription) {
     strengths.push('Resume is indexed and ready for JD comparison once a job description is added.');
   }
 
+  if (result.experience?.pending) return normalizePoints(strengths, 4);
   if (result.ats_score >= 80) {
     strengths.push('Strong overall ATS readiness based on strict rubric scoring.');
   } else if (result.ats_score >= 65) {
@@ -172,6 +173,10 @@ router.post('/analyze-resume', requireAuth, async (req, res) => {
       score_breakdown: nlpResult.score_breakdown,
       cap_reasons: nlpResult.cap_reasons,
       semantic_unavailable: nlpResult.semantic_unavailable,
+      feedback_source: {
+        strengths: highlights.length ? 'resume_excerpts' : 'rubric',
+        suggestions: groqResult?.ranked_actions && tips.length ? 'ai_ranked' : 'rubric',
+      },
       category: groqResult?.resume_category ?? null,
       created_at: new Date().toISOString(),
     };

@@ -87,14 +87,14 @@ export function assessExperience(months, description) {
   if (ambiguous) return result('review', 'Review requirements', total + ' Check alternative qualifications.');
   if (!minimum) return result('open', preferred ? 'Preferred only' : 'No minimum detected', total + note);
   const reason = total + ' Listed minimum ' + format(minimum) + '.' + note;
-  if (months == null) return result('review', 'Check experience dates', reason);
+  if (months == null) return { ...result('review', 'Check experience dates', reason), pending: true };
   if (months >= minimum) return result('eligible', 'Meets duration', reason);
   if (minimum - months <= 12 && months * 3 >= minimum * 2)
     return result('stretch', 'Stretch match', reason + ' Close to the requested duration.');
   return result('below', 'Below minimum', reason);
 }
 
-// Only a clear minimum and a usable estimate can move points out of skills.
+// Reserve the same duration budget for every applicant to a firm minimum.
 export function experienceRubric(text, description) {
   const targeted = Boolean(description.trim());
   const assessment = targeted ? assessExperience(resumeExperience(text), description) : null;
@@ -103,10 +103,12 @@ export function experienceRubric(text, description) {
   const earlyCareer = targeted
     ? assessment.status === 'open' && entryRole.test(description)
     : /\b(?:fresher|recent graduate|new grad(?:uate)?|final[- ]year student|no (?:prior |professional |work )?experience)\b/i.test(text);
-  const duration = weighted
+  const duration = assessment?.pending ? { score: 0, max: 15, pending: true } : weighted
     ? { score: Number((15 * Math.min(1, assessment.months / assessment.minimum)).toFixed(1)), max: 15 }
     : null;
-  const note = duration
+  const note = assessment?.pending
+    ? 'Provisional score. 15 points are pending because duration could not be verified. Add month and year for each role.'
+    : duration
     ? 'Experience duration contributes ' + duration.score + ' of 15 points. Credit stops at the listed minimum.'
     : earlyCareer
       ? 'Work history is optional for this scan. Projects can demonstrate your skills.'

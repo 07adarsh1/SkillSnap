@@ -41,7 +41,7 @@ test('a later section contributes to the normalized document vector', async t =>
   };
   extractor.tokenizer = { encode: value => value.split(' ') };
   t.mock.method(embeddingService, 'getExtractor', async () => extractor);
-  const text = 'project '.repeat(630) + 'tailmarker';
+  const text = Array.from({ length: 630 }, (_, i) => 'project' + i).join(' ') + ' tailmarker';
   const vector = await embeddingService.generateEmbedding(text);
   assert.equal(parts.join(' '), text);
   assert.ok(parts.every(part => part.split(' ').length <= 240));
@@ -65,4 +65,44 @@ test('AI ranks real rubric actions and only returns verified resume excerpts', a
   assert.deepEqual(new Set(result.improvement_tips), new Set(report.ai_suggestions));
   assert.equal(result.resume_category, null);
   assert.equal(result.ats_score, undefined);
+});
+
+test('preview reuses only unchanged chunks within one request and preserves score', async t => {
+  const calls = [];
+  const extract = async part => {
+    calls.push(part);
+    const data = new Float32Array(384);
+    data[0] = 1;
+    data[1] = part.includes('Python') ? 1 : 0;
+    return {data};
+  };
+  extract.tokenizer = { encode: value => value.split(' ') };
+  t.mock.method(embeddingService, 'getExtractor', async () => extract);
+  const source = Array.from({length: 630}, (_, n) => 'skill' + n).join(' ');
+  const target = 'Python and SQL';
+  const cache = new Map();
+  const before = await engine.analyzeResumeVsJob(source, target, cache);
+  assert.equal(calls.length, 5);
+  const edited = source + '\nPython';
+  const after = await engine.analyzeResumeVsJob(edited, target, cache);
+  assert.equal(calls.length, 6);
+  assert.equal(calls.filter(x => x === target).length, 1);
+  assert.ok(after.semantic_similarity > before.semantic_similarity);
+  const independent = await engine.analyzeResumeVsJob(edited, target);
+  assert.deepEqual(independent, after);
+  assert.equal(calls.length, 11);
+});
+
+test('AI rejects negation fragments, contact lines, invented text and repeated excerpts', async t => {
+  const lines = ['Did not lead the migration project.', 'Call +91 12345 67890 today', 'Built a real web app.', 'Reach me at someone@example.org'];
+  t.mock.method(aiService, 'generateJson', async () => ({
+    strengths: ['lead the migration project.', lines[1], lines[2], lines[2], lines[3], 'Generated massive revenue.'],
+    priority: [-1, 55, '0'],
+  }));
+  const source = lines.join('\n');
+  const report = await engine.analyzeResumeVsJob(source);
+  const response = await aiService.analyzeResume(source, '', report);
+  assert.deepEqual(response.strengths, [lines[2]]);
+  assert.equal(response.ranked_actions, false);
+  assert.deepEqual(response.improvement_tips, [...new Set(report.ai_suggestions)]);
 });
