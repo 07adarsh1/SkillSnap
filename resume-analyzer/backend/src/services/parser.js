@@ -3,11 +3,14 @@ import mammoth from 'mammoth';
 
 export async function extractTextFromPdf(buffer) {
   try {
-    const data = await pdfParse(buffer);
+    // pdf-parse 1.x expects typed-array slice semantics. Buffer.slice()
+    // shares memory and can corrupt decoding of compressed PDF streams.
+    const data = await pdfParse(Uint8Array.from(buffer));
     return data.text || '';
   } catch (err) {
-    console.error('Error parsing PDF:', err);
-    throw new Error('Failed to parse PDF file');
+    // Both upload routes reject empty text before scoring or saving it.
+    console.warn('PDF text extraction failed:', err.name);
+    return '';
   }
 }
 
@@ -28,16 +31,7 @@ export async function parseResume(file) {
 
   const filename = (file.originalname || '').toLowerCase();
   if (filename.endsWith('.pdf')) {
-    try {
-      return await extractTextFromPdf(file.buffer);
-    } catch (err) {
-      // If buffer is valid plain text, fallback gracefully
-      const text = file.buffer.toString('utf-8');
-      if (text && text.trim().length > 20) {
-        return text;
-      }
-      throw err;
-    }
+    return extractTextFromPdf(file.buffer);
   } else if (filename.endsWith('.docx') || filename.endsWith('.doc')) {
     return await extractTextFromDocx(file.buffer);
   } else if (filename.endsWith('.txt')) {
