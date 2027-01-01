@@ -139,7 +139,7 @@ router.post('/analyze-resume', requireAuth, async (req, res) => {
 
     let groqResult = {};
     try {
-      groqResult = await aiService.analyzeResume(resumeText, job_description);
+      groqResult = await aiService.analyzeResume(resumeText, job_description, nlpResult);
     } catch (err) {
       console.warn('Groq AI enhancement failed, using NLP result:', err.message);
     }

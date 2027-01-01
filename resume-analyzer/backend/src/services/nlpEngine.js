@@ -1,3 +1,4 @@
+import { canonicalSkills } from './skillAliases.js';
 import { experienceRubric } from './experience.js';
 import { COMMON_SKILLS } from '../utils/skillsDb.js';
 import { embeddingService } from './embeddings.js';
@@ -12,6 +13,38 @@ const impactMetric = new RegExp([
   String.raw`\b${number}\s*%(?!\w)`,
   String.raw`\b${number}\+?[ \t]*(?:(?:${modifier})[ \t]+){0,3}(?:${unit})\b`,
 ].join('|'), 'gi');
+
+// A copied bullet must not improve formatting, semantic similarity or impact.
+function uniqueLines(text) {
+  const seen = new Set();
+  return text.split(/\r?\n/).filter(line => {
+    const key = line.toLowerCase().replace(/^\s*[-*•]\s*/, '').trim()
+      .replace(/\s+/g, ' ').replace(/[.!;]+$/, '');
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).join('\n');
+}
+
+function distinctMetrics(text) {
+  const contexts = new Map();
+  for (const line of text.split(/\r?\n/)) {
+    let previousEnd = 0;
+    for (const match of line.matchAll(impactMetric)) {
+      const value = match[0].replace(/,/g, '').replace(/\s+/g, '');
+      // Keep separate outcomes with the same number. A bare repetition
+      // contributes nothing when a contextualized example already exists.
+      const context = line.slice(previousEnd, match.index).replace(/^[\s,;:*•–-]+/, '')
+        .trim().split(/\s+/).slice(-4).join(' ');
+      previousEnd = match.index + match[0].length;
+      if (!contexts.has(value)) contexts.set(value, new Set());
+      if (context && !/^(and|or|plus)$/i.test(context)) contexts.get(value).add(context);
+    }
+  }
+  let count = 0;
+  for (const examples of contexts.values()) count += Math.max(1, examples.size);
+  return count;
+}
 
 export class NLPService {
   constructor() {
@@ -32,8 +65,8 @@ export class NLPService {
 
   extractSkills(text = '') {
     // Never promote arbitrary lines (names, headings, job titles) to skills.
-    const terms = this.tokenize(text);
-    const normalized = text.toLowerCase().replace(/\s+/g, ' ');
+    const normalized = canonicalSkills(text);
+    const terms = this.tokenize(normalized);
     return [...new Set(this.skills.filter(skill => {
       if (!/[ /]/.test(skill)) return terms.has(skill);
       const literal = skill.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
@@ -73,7 +106,7 @@ export class NLPService {
     const tokens = this.tokenize(text);
 
     // Bare numbers, dates and tenure do not demonstrate measurable outcomes.
-    const metricCount = (text.match(impactMetric) || []).length;
+    const metricCount = distinctMetrics(text);
 
     let verbCount = 0;
     for (const token of tokens) {
@@ -162,6 +195,8 @@ export class NLPService {
 
   async analyzeResumeVsJob(resumeText = '', jobDesc = '') {
     const { experience, duration, earlyCareer } = experienceRubric(resumeText, jobDesc);
+    const original = resumeText;
+    resumeText = uniqueLines(original);
     const resumeSkills = this.extractSkills(resumeText);
     const jobSkills = this.extractSkills(jobDesc);
 
@@ -194,7 +229,7 @@ export class NLPService {
     const { sectionScore, missingSections } = this.scoreSections(resumeText, earlyCareer);
     const { impactScore, metricCount, verbCount } = this.scoreImpactSignals(resumeText);
     const { formattingScore, formattingSuggestions, bulletCount } = this.scoreFormatting(resumeText);
-    const { penalty: stuffingPenalty, stuffedKeywords } = this.keywordStuffingPenalty(resumeText, jobSkills);
+    const { penalty: stuffingPenalty, stuffedKeywords } = this.keywordStuffingPenalty(canonicalSkills(original), jobSkills);
     const items = this.scoreDeductions({
       jobSkillCount: jobSkills.length, skillCoverage, missingSections, metricCount, verbCount, bulletCount, stuffingPenalty,
     });
@@ -223,6 +258,9 @@ export class NLPService {
     const capReasons = items.map(item => item.reason);
 
     const suggestions = [];
+    if (duration && duration.score < duration.max) {
+      suggestions.push('Show dates for relevant roles and internships. Include only work you actually completed.');
+    }
     if (missingSkills.length > 0) {
       suggestions.push(`Consider acquiring: ${missingSkills.slice(0, 3).join(', ')}`);
     }

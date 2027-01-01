@@ -73,9 +73,13 @@ router.post('/job-match', requireAuth, async (req, res) => {
 // POST /api/simulate-improvement
 router.post('/simulate-improvement', requireAuth, async (req, res) => {
   try {
-    const { resume_id, added_item } = req.body;
-    if (!resume_id || typeof added_item !== 'string' || !added_item.trim() || added_item.length > 2000) {
-      return res.status(400).json({ detail: 'resume_id and added_item are required' });
+    const { resume_id, added_item = '', preview_target = '' } = req.body;
+    if (typeof preview_target !== 'string' || preview_target.length > 10000) {
+      return res.status(400).json({ detail: 'Use a job description of up to 10,000 characters.' });
+    }
+    const temporary = preview_target.trim();
+    if (!resume_id || typeof added_item !== 'string' || (!temporary && !added_item.trim()) || added_item.length > 2000) {
+      return res.status(400).json({ detail: 'Select a resume and enter an edit or a job description.' });
     }
 
     const db = getDatabase();
@@ -84,15 +88,16 @@ router.post('/simulate-improvement', requireAuth, async (req, res) => {
       return res.status(404).json({ detail: 'Resume not found' });
     }
 
-    // Re-score both inputs under the same saved target. Never persist a hypothetical edit.
+    // Re-score both inputs under the same target. Never persist a hypothetical edit.
     const source = resume.content_text;
     if (!source?.trim()) return res.status(422).json({ detail: 'Resume text unavailable.' });
-    const target = resume.job_description?.trim() || '';
+    const savedTarget = resume.job_description?.trim() || '';
+    const target = temporary || savedTarget;
     const saved = resume.analysis_result ?? resume.last_analysis;
     const score = saved?.ats_score ?? resume.ats_score;
-    const mode = scoringMode(target, saved);
+    const mode = scoringMode(savedTarget, saved);
     const before = await nlpEngine.analyzeResumeVsJob(source, target);
-    const after = await nlpEngine.analyzeResumeVsJob(source + '\n' + added_item.trim(), target);
+    const after = added_item.trim() ? await nlpEngine.analyzeResumeVsJob(source + '\n' + added_item.trim(), target) : before;
     if (before.semantic_unavailable || after.semantic_unavailable) {
       return res.status(503).json({ detail: 'Job matching is temporarily unavailable. Retry the preview later.' });
     }
@@ -100,6 +105,9 @@ router.post('/simulate-improvement', requireAuth, async (req, res) => {
       method: 'ats_rescore',
       saved_score: validScore(score) ? score : null,
       saved_mode: mode,
+      temporary_target: Boolean(temporary),
+      experience_before: before.experience,
+      experience_after: after.experience,
       baseline_mode: target ? 'targeted' : 'general',
       old_score: before.ats_score,
       new_score: after.ats_score,
