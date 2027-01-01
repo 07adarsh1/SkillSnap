@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseResume } from '../src/services/parser.js';
+
+// Synthetic one-page ReportLab PDF with an ASCII85 + Flate compressed stream.
+const pdf = Buffer.from('JVBERi0xLjMKJZOMi54gUmVwb3J0TGFiIEdlbmVyYXRlZCBQREYgZG9jdW1lbnQgKG9wZW5zb3VyY2UpCjEgMCBvYmoKPDwKL0YxIDIgMCBSCj4+CmVuZG9iagoyIDAgb2JqCjw8Ci9CYXNlRm9udCAvSGVsdmV0aWNhIC9FbmNvZGluZyAvV2luQW5zaUVuY29kaW5nIC9OYW1lIC9GMSAvU3VidHlwZSAvVHlwZTEgL1R5cGUgL0ZvbnQKPj4KZW5kb2JqCjMgMCBvYmoKPDwKL0NvbnRlbnRzIDcgMCBSIC9NZWRpYUJveCBbIDAgMCA1OTUuMjc1NiA4NDEuODg5OCBdIC9QYXJlbnQgNiAwIFIgL1Jlc291cmNlcyA8PAovRm9udCAxIDAgUiAvUHJvY1NldCBbIC9QREYgL1RleHQgL0ltYWdlQiAvSW1hZ2VDIC9JbWFnZUkgXQo+PiAvUm90YXRlIDAgL1RyYW5zIDw8Cgo+PiAKICAvVHlwZSAvUGFnZQo+PgplbmRvYmoKNCAwIG9iago8PAovUGFnZU1vZGUgL1VzZU5vbmUgL1BhZ2VzIDYgMCBSIC9UeXBlIC9DYXRhbG9nCj4+CmVuZG9iago1IDAgb2JqCjw8Ci9BdXRob3IgKGFub255bW91cykgL0NyZWF0aW9uRGF0ZSAoRDoyMDI3MDEwMTA0MTc0MCswMCcwMCcpIC9DcmVhdG9yIChhbm9ueW1vdXMpIC9LZXl3b3JkcyAoKSAvTW9kRGF0ZSAoRDoyMDI3MDEwMTA0MTc0MCswMCcwMCcpIC9Qcm9kdWNlciAoUmVwb3J0TGFiIFBERiBMaWJyYXJ5IC0gXChvcGVuc291cmNlXCkpIAogIC9TdWJqZWN0ICh1bnNwZWNpZmllZCkgL1RpdGxlICh1bnRpdGxlZCkgL1RyYXBwZWQgL0ZhbHNlCj4+CmVuZG9iago2IDAgb2JqCjw8Ci9Db3VudCAxIC9LaWRzIFsgMyAwIFIgXSAvVHlwZSAvUGFnZXMKPj4KZW5kb2JqCjcgMCBvYmoKPDwKL0ZpbHRlciBbIC9BU0NJSTg1RGVjb2RlIC9GbGF0ZURlY29kZSBdIC9MZW5ndGggNTI2Cj4+CnN0cmVhbQpHYXI+Q2dNV0tHJ1JcNS5iW1hpMGVAOFBKYTgvK1FdOGtwZz4mPkE1YkhdXztHM1NHU01qMDprKUE1UlUrYFROZCRvO3IxMSU3XDhUMSZjUyhkPD9VJkl1WCMjWTJdOkNsKnUocGopVzkqU29jIXI7YHA0T0M9LkgqIjkkbGdNb3UkNnRdaGozTURNcFUwTC9fJDhBYXExImlTIiVxJjFAKyohZTZTTkNnWUx0I2BcLChqTkkwQ1k1RkpPJkZuIilmNSVgcG9ccUE5b1BvVXMhXzQ2TWtcKWtUL2tsUCopT0NAOV5pOVEibD9uRDhGQ05RXCU7dVBtb2RqKzduU0xCY2txQ1FZRyFmSmZmN15OJUE4XHFyYmgnPF1bKThhbkNobz5rW1ltcVUldXAiLj5HcHJFYCJhNEJiSVNEWS1oIWxoX1Jnbz9XW0hVXHEvXVEiKWNqaFlAWG8sak8sYldLMm0zaXUwaklcXXFST1MoKiVqb1tPbz8tdCpzcmtBTEZxbl1QVDlCVGc0LU5BTVZYUFhaYEReI20vZ2xJc28xPXU9dS1hKShhYkMrIzNxT2lUNiw3OU9vTjg0NmEoWT9oJnFhV2haUmg1Li8uSVUjOT5mKElkLmk3TSVUaFJBTiciISJjVCdPOjFBKFRtJUg/MmxpaV0zVDQ8cDRnNjNldGA3MkVVc15camtHdH4+ZW5kc3RyZWFtCmVuZG9iagp4cmVmCjAgOAowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwNjEgMDAwMDAgbiAKMDAwMDAwMDA5MiAwMDAwMCBuIAowMDAwMDAwMTk5IDAwMDAwIG4gCjAwMDAwMDA0MDIgMDAwMDAgbiAKMDAwMDAwMDQ3MCAwMDAwMCBuIAowMDAwMDAwNzMxIDAwMDAwIG4gCjAwMDAwMDA3OTAgMDAwMDAgbiAKdHJhaWxlcgo8PAovSUQgCls8ZjdlM2Q0NmEwMGMyZWExYWRjMGMwMDZmN2UzMDc2NWQ+PGY3ZTNkNDZhMDBjMmVhMWFkYzBjMDA2ZjdlMzA3NjVkPl0KJSBSZXBvcnRMYWIgZ2VuZXJhdGVkIFBERiBkb2N1bWVudCAtLSBkaWdlc3QgKG9wZW5zb3VyY2UpCgovSW5mbyA1IDAgUgovUm9vdCA0IDAgUgovU2l6ZSA4Cj4+CnN0YXJ0eHJlZgoxNDA2CiUlRU9GCg==', 'base64');
+
+test('extracts resume text from a compressed PDF uploaded as a Buffer', async () => {
+  const text = await parseResume({ originalname: 'resume.PDF', buffer: pdf });
+  assert.match(text, /6 months of experience/);
+  assert.match(text, /Python, JavaScript, React, Node\.js, SQL, Git, Docker/);
+  assert.doesNotMatch(text, /%PDF-|endstream/);
+});
+
+test('invalid PDFs never pass binary content to scoring', async () => {
+  const buffer = Buffer.from('%PDF-1.4\ninvalid document with JavaScript and Git\n%%EOF');
+  assert.equal(await parseResume({ originalname: 'broken.pdf', buffer }), '');
+});
+
+test('text uploads still preserve their contents', async () => {
+  const buffer = Buffer.from('Software Engineer with React and SQL experience');
+  assert.equal(await parseResume({ originalname: 'resume.txt', buffer }), buffer.toString());
+});
